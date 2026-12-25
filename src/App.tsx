@@ -12,9 +12,20 @@ import { hasConfiguredUrl } from "./utils/portfolio";
 
 export default function App() {
   const [pastHero, setPastHero] = useState(false);
+  const [isMobile, setIsMobile] = useState(() =>
+    typeof window !== "undefined" ? window.matchMedia("(max-width: 767px)").matches : false
+  );
   const [headerMounted, setHeaderMounted] = useState(true);
   const [headerAnimateEnter, setHeaderAnimateEnter] = useState(false);
   const pastHeroRef = useRef(false);
+
+  useEffect(() => {
+    const mql = window.matchMedia("(max-width: 767px)");
+    const onChange = (event: MediaQueryListEvent) => setIsMobile(event.matches);
+    setIsMobile(mql.matches);
+    mql.addEventListener("change", onChange);
+    return () => mql.removeEventListener("change", onChange);
+  }, []);
 
   const updateHeroState = useCallback((isPast: boolean) => {
     if (pastHeroRef.current === isPast) return;
@@ -97,7 +108,7 @@ export default function App() {
 
       <StaggeredMenu
         isFixed
-        visible={pastHero}
+        visible={pastHero || isMobile}
         showLogo={false}
         position="right"
         logoText={portfolioData.brand.headerWordmark}

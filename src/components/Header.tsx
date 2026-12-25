@@ -1,6 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { gsap } from "gsap";
-import { Menu, X } from "lucide-react";
 import { portfolioData } from "../data/portfolioData";
 
 interface HeaderProps {
@@ -23,7 +22,6 @@ export function Header({
   onExited,
 }: HeaderProps) {
   const [isScrolled, setIsScrolled] = useState(false);
-  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const headerRef = useRef<HTMLElement | null>(null);
   const tweenRef = useRef<gsap.core.Tween | null>(null);
   const onExitedRef = useRef(onExited);
@@ -41,23 +39,6 @@ export function Header({
     window.addEventListener("scroll", onScroll, { passive: true });
     return () => window.removeEventListener("scroll", onScroll);
   }, []);
-
-  useEffect(() => {
-    if (!visible && mobileMenuOpen) {
-      setMobileMenuOpen(false);
-    }
-  }, [visible, mobileMenuOpen]);
-
-  useEffect(() => {
-    if (!mobileMenuOpen) return;
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        setMobileMenuOpen(false);
-      }
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [mobileMenuOpen]);
 
   useLayoutEffect(() => {
     const el = headerRef.current;
@@ -157,63 +138,8 @@ export function Header({
               </a>
             ))}
           </nav>
-
-          {/* Mobile menu trigger */}
-          <div className="flex items-center shrink-0 md:hidden">
-            <button
-              type="button"
-              tabIndex={visible ? 0 : -1}
-              onClick={() => setMobileMenuOpen((prev) => !prev)}
-              aria-expanded={mobileMenuOpen}
-              aria-controls="mobile-navigation"
-              aria-label={mobileMenuOpen ? "Fechar menu de navegação" : "Abrir menu de navegação"}
-              className="inline-flex h-11 w-11 items-center justify-center text-[#FAFAFA]"
-            >
-              {mobileMenuOpen ? <X className="h-5 w-5" strokeWidth={1.5} /> : <Menu className="h-5 w-5" strokeWidth={1.5} />}
-            </button>
-          </div>
         </div>
       </header>
-
-      {/* Mobile full-screen monochrome navigation overlay */}
-      {visible && mobileMenuOpen && (
-        <div
-          id="mobile-navigation"
-          role="dialog"
-          aria-modal="true"
-          aria-label="Menu de navegação"
-          className="fixed inset-0 z-30 flex flex-col justify-between bg-[#050505] px-6 pt-28 pb-12 md:hidden"
-        >
-          <nav className="flex flex-col gap-6" aria-label="Links móveis">
-            {portfolioData.navigation.map((item, idx) => (
-              <a
-                key={item.href}
-                href={item.href}
-                onClick={() => setMobileMenuOpen(false)}
-                className="flex items-baseline justify-between border-b border-white/12 pb-5 text-[#FAFAFA] transition-opacity duration-200 hover:opacity-70"
-              >
-                <span className="font-display text-4xl font-normal tracking-[-0.01em]">
-                  {item.label}
-                </span>
-                <span className="text-xs tabular-nums text-[#737373]">
-                  0{idx + 1}
-                </span>
-              </a>
-            ))}
-          </nav>
-
-          <div className="flex items-center justify-between text-xs text-[#737373]">
-            <span>{portfolioData.brand.name}</span>
-            <a
-              href="#contato"
-              onClick={() => setMobileMenuOpen(false)}
-              className="text-[#FAFAFA] editorial-link"
-            >
-              {portfolioData.headerActionLabel}
-            </a>
-          </div>
-        </div>
-      )}
     </>
   );
 }

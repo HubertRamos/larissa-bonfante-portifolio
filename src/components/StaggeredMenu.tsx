@@ -538,7 +538,7 @@ export const StaggeredMenu: React.FC<StaggeredMenuProps> = ({
           data-no-logo={!showLogo || undefined}
           className={`staggered-menu-header absolute top-0 left-0 w-full flex items-center ${
             showLogo ? 'justify-between' : 'justify-end'
-          } px-6 py-5 md:px-12 md:py-6 pointer-events-none z-20`}
+          } px-6 py-2.5 md:px-12 md:py-[18px] pointer-events-none z-20`}
           aria-label="Navegação secundária"
         >
           {showLogo && (
