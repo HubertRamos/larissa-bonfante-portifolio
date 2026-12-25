@@ -20,13 +20,16 @@ export function ProjectFrameVisual({
   const showImage = Boolean(project.image.trim()) && !imageError;
 
   if (showImage) {
+    const useGrayscale = project.grayscale ?? true;
     return (
       <img
         src={project.image}
         alt={project.imageAlt}
         referrerPolicy="no-referrer"
         onError={() => setImageError(true)}
-        className={`h-full w-full object-cover grayscale contrast-[1.06] ${
+        className={`h-full w-full object-cover ${
+          useGrayscale ? "grayscale contrast-[1.06]" : ""
+        } ${
           isLightbox
             ? ""
             : "transition-transform duration-700 ease-out group-hover:scale-[1.025]"

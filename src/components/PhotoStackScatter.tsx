@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { ArrowUpRight } from "lucide-react";
 import gsap from "gsap";
 import type { PortfolioProject } from "../data/portfolioData";
 import {
-  PHOTO_STACK_TIMING,
   computePhotoStackLayout,
-  getScatterStartTime,
+  hasConfiguredUrl,
 } from "../utils/portfolio";
 import { ProjectFrameVisual } from "./ProjectFrameVisual";
 import { TiltedCard } from "./TiltedCard";
@@ -13,18 +13,21 @@ type AnimationPhase = "waiting" | "dropping" | "scattering" | "settled";
 
 interface PhotoStackScatterProps {
   projects: PortfolioProject[];
-  onSelectProject: (index: number) => void;
+  onSelectProject: (index: number, cardEl?: HTMLButtonElement | null) => void;
+  onRegisterCard?: (index: number, el: HTMLButtonElement | null) => void;
 }
 
 /**
- * Independent GSAP component implementing:
- * 1) Sequential rapid vertical drops forming a natural center stack (power3.out)
- * 2) Simultaneous outward scatter of every card at the exact same timestamp (zero stagger)
- * 3) Interactive scattered photographic prints opening the project lightbox on click
+ * Fully dynamic GSAP component supporting ANY number of projects (1, 2, 3, 4, 5, 6, 10, 15+):
+ * - 1 project: falls cleanly into the exact center and stays featured (no artificial pile or scatter).
+ * - 2+ projects: rapid sequential vertical drops -> centered organic stack -> simultaneous scatter (zero stagger).
+ * - Timing, card dimensions, rows, columns, and stage height adapt automatically to project count and viewport width.
+ * - Plays once when entering the viewport and repositions smoothly on window resize without replaying.
  */
 export function PhotoStackScatter({
   projects,
   onSelectProject,
+  onRegisterCard,
 }: PhotoStackScatterProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const stageRef = useRef<HTMLDivElement | null>(null);
@@ -55,6 +58,8 @@ export function PhotoStackScatter({
     [projects]
   );
 
+  const isSingle = projects.length === 1;
+
   // Respect prefers-reduced-motion
   useEffect(() => {
     const mq = window.matchMedia("(prefers-reduced-motion: reduce)");
@@ -73,7 +78,7 @@ export function PhotoStackScatter({
       const width = el.getBoundingClientRect().width;
       if (width > 0) {
         setContainerWidth((prev) =>
-          Math.abs(prev - width) < 1 ? prev : Math.round(width)
+          Math.abs(prev - width) < 2 ? prev : Math.round(width)
         );
       }
     };
@@ -84,20 +89,36 @@ export function PhotoStackScatter({
     return () => ro.disconnect();
   }, [projects.length]);
 
-  const placeCardsAtFinalPositions = useCallback(() => {
+  const placeCardsAtFinalPositions = useCallback((animate = false) => {
     const currentLayout = layoutRef.current;
     cardRefs.current.forEach((el, i) => {
       const pose = currentLayout.poses[i];
       if (!el || !pose) return;
-      gsap.set(el, {
-        xPercent: -50,
-        yPercent: -50,
-        x: pose.scatterX,
-        y: pose.scatterY,
-        rotation: pose.scatterRotation,
-        scale: 1,
-        opacity: 1,
-      });
+
+      if (animate) {
+        gsap.to(el, {
+          xPercent: -50,
+          yPercent: -50,
+          x: pose.scatterX,
+          y: pose.scatterY,
+          rotation: pose.scatterRotation,
+          scale: 1,
+          opacity: 1,
+          duration: 0.36,
+          ease: "power2.out",
+          overwrite: "auto",
+        });
+      } else {
+        gsap.set(el, {
+          xPercent: -50,
+          yPercent: -50,
+          x: pose.scatterX,
+          y: pose.scatterY,
+          rotation: pose.scatterRotation,
+          scale: 1,
+          opacity: 1,
+        });
+      }
     });
   }, []);
 
@@ -128,12 +149,14 @@ export function PhotoStackScatter({
     timelineRef.current = null;
 
     if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
-      placeCardsAtFinalPositions();
+      placeCardsAtFinalPositions(false);
       setPhaseSynced("settled");
       return;
     }
 
     const currentLayout = layoutRef.current;
+    const { timing, shouldScatter } = currentLayout;
+
     placeCardsAboveStage();
     setPhaseSynced("dropping");
 
@@ -144,11 +167,11 @@ export function PhotoStackScatter({
       },
     });
 
-    // Phase 1: Sequential vertical drop into a natural central pile (power3.out)
+    // Phase 1: Sequential rapid vertical drop (power3.out)
     cards.forEach((el, i) => {
       const pose = currentLayout.poses[i];
       if (!pose) return;
-      const startTime = i * PHOTO_STACK_TIMING.dropInterval;
+      const startTime = i * timing.dropInterval;
 
       tl.to(
         el,
@@ -163,38 +186,39 @@ export function PhotoStackScatter({
       tl.to(
         el,
         {
-          x: pose.stackX,
-          y: pose.stackY,
-          rotation: pose.stackRotation,
+          x: shouldScatter ? pose.stackX : pose.scatterX,
+          y: shouldScatter ? pose.stackY : pose.scatterY,
+          rotation: shouldScatter ? pose.stackRotation : pose.scatterRotation,
           scale: 1,
-          duration: PHOTO_STACK_TIMING.dropDuration,
+          duration: timing.dropDuration,
           ease: "power3.out",
         },
         startTime
       );
     });
 
-    // Phase 2: Simultaneous scatter — ALL cards begin at the exact same timeline label (no stagger/delay)
-    const scatterStartTime = getScatterStartTime(cards.length);
-    tl.addLabel("scatter", scatterStartTime);
-    tl.call(() => setPhaseSynced("scattering"), undefined, "scatter");
+    // Phase 2: Simultaneous outward scatter (only when there are 2+ projects)
+    if (shouldScatter) {
+      tl.addLabel("scatter", timing.scatterStartTime);
+      tl.call(() => setPhaseSynced("scattering"), undefined, "scatter");
 
-    cards.forEach((el, i) => {
-      const pose = currentLayout.poses[i];
-      if (!pose) return;
-      tl.to(
-        el,
-        {
-          x: pose.scatterX,
-          y: pose.scatterY,
-          rotation: pose.scatterRotation,
-          scale: 1,
-          duration: PHOTO_STACK_TIMING.scatterDuration,
-          ease: "power3.out",
-        },
-        "scatter"
-      );
-    });
+      cards.forEach((el, i) => {
+        const pose = currentLayout.poses[i];
+        if (!pose) return;
+        tl.to(
+          el,
+          {
+            x: pose.scatterX,
+            y: pose.scatterY,
+            rotation: pose.scatterRotation,
+            scale: 1,
+            duration: timing.scatterDuration,
+            ease: "power3.out",
+          },
+          "scatter"
+        );
+      });
+    }
 
     timelineRef.current = tl;
   }, [
@@ -204,19 +228,19 @@ export function PhotoStackScatter({
     setPhaseSynced,
   ]);
 
-  // Reset & arm one-shot IntersectionObserver whenever the filtered project set changes
+  // Reset & arm one-shot IntersectionObserver whenever the project set actually changes
   useEffect(() => {
     hasPlayedRef.current = false;
     timelineRef.current?.kill();
     timelineRef.current = null;
 
-    if (projects.length <= 1) {
+    if (projects.length === 0) {
       setPhaseSynced("settled");
       return;
     }
 
     if (reducedMotion) {
-      placeCardsAtFinalPositions();
+      placeCardsAtFinalPositions(false);
       setPhaseSynced("settled");
       hasPlayedRef.current = true;
       return;
@@ -234,6 +258,12 @@ export function PhotoStackScatter({
       playSequence();
     };
 
+    // Scale intersection threshold down for tall multi-row stages so they always trigger cleanly
+    const adaptiveThreshold = Math.max(
+      0.04,
+      Math.min(0.14, 140 / Math.max(layoutRef.current.stageH, 1))
+    );
+
     const observer = new IntersectionObserver(
       (entries) => {
         const entry = entries[0];
@@ -242,7 +272,7 @@ export function PhotoStackScatter({
           triggerOnce();
         }
       },
-      { threshold: 0.14 }
+      { threshold: adaptiveThreshold }
     );
 
     observer.observe(el);
@@ -262,136 +292,143 @@ export function PhotoStackScatter({
     setPhaseSynced,
   ]);
 
-  // Keep already-settled prints cleanly positioned on viewport resize (without replaying animation)
+  // Smoothly reorganize responsive coordinates on window resize without replaying the drop sequence
   useEffect(() => {
-    if (projects.length <= 1) return;
+    if (projects.length === 0) return;
+
     if (phaseRef.current === "settled") {
-      placeCardsAtFinalPositions();
+      placeCardsAtFinalPositions(true);
     } else if (phaseRef.current === "waiting") {
       placeCardsAboveStage();
+    } else if (phaseRef.current === "scattering" || phaseRef.current === "dropping") {
+      timelineRef.current?.kill();
+      timelineRef.current = null;
+      placeCardsAtFinalPositions(true);
+      setPhaseSynced("settled");
     }
   }, [
     containerWidth,
     placeCardsAboveStage,
     placeCardsAtFinalPositions,
     projects.length,
+    setPhaseSynced,
   ]);
 
-  // Curated single-project view when category filter isolates 1 project
-  if (projects.length === 1) {
-    const project = projects[0];
-    return (
-      <div className="mt-14 flex justify-center">
-        <article className="w-full max-w-2xl">
-          <button
-            type="button"
-            onClick={() => onSelectProject(0)}
-            aria-label={`Abrir visualização de ${project.title}`}
-            className="group block w-full text-left focus-visible:outline focus-visible:outline-1 focus-visible:outline-white focus-visible:outline-offset-4"
+  if (projects.length === 0) {
+    return null;
+  }
+
+  const compactOverlay = layout.tier === "mobile" || projects.length >= 7;
+
+  return (
+    <div ref={containerRef} className="mt-10 flex flex-col gap-6">
+      {/* Dynamic matte stage handling 1 featured drop OR N-project stack -> simultaneous scatter */}
+      <div
+        ref={stageRef}
+        data-testid="photo-stack-stage"
+        data-phase={phase}
+        data-project-count={projects.length}
+        data-scatter-time={layout.timing.scatterStartTime.toFixed(2)}
+        aria-label="Galeria interativa de projetos"
+        className={`relative w-full transition-[height] duration-300 ease-out ${
+          phase === "settled" ? "overflow-visible" : "overflow-hidden"
+        }`}
+        style={{ height: `${layout.stageH}px` }}
+      >
+        {/* Subtle center crosshair anchoring the drop pile (only for 2+ project stack) */}
+        {layout.shouldScatter && (
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute top-1/2 left-1/2 h-8 w-8 -translate-x-1/2 -translate-y-1/2 opacity-20"
           >
-            <div className="aspect-[16/10] w-full">
+            <span className="absolute top-1/2 left-0 h-[1px] w-full -translate-y-1/2 bg-white/60" />
+            <span className="absolute top-0 left-1/2 h-full w-[1px] -translate-x-1/2 bg-white/60" />
+          </div>
+        )}
+
+        {/* Dynamic photographic TiltedCard prints */}
+        {projects.map((project, index) => {
+          const hasExternalLink = Boolean(
+            project.url && hasConfiguredUrl({ href: project.url })
+          );
+
+          return (
+            <button
+              key={project.id}
+              ref={(el) => {
+                cardRefs.current[index] = el;
+                onRegisterCard?.(index, el);
+              }}
+              type="button"
+              data-testid="photo-stack-card"
+              data-card-index={index}
+              onClick={() => onSelectProject(index, cardRefs.current[index])}
+              aria-label={`Abrir visualização de ${project.title}`}
+              style={{
+                width: `${layout.cardW}px`,
+                height: `${layout.cardH}px`,
+                opacity: reducedMotion ? 1 : 0,
+                zIndex: index + 1,
+              }}
+              className="group absolute top-1/2 left-1/2 block text-left will-change-transform hover:!z-30 focus-visible:!z-30 focus-visible:outline focus-visible:outline-1 focus-visible:outline-white focus-visible:outline-offset-4"
+            >
               <TiltedCard
                 imageSrc={project.image.trim() || undefined}
                 altText={project.imageAlt}
                 captionText={project.title}
-                rotateAmplitude={10}
-                scaleOnHover={1.04}
+                rotateAmplitude={isSingle ? 10 : 13}
+                scaleOnHover={isSingle ? 1.04 : 1.07}
                 showTooltip
                 displayOverlayContent
                 overlayContent={
-                  <div className="absolute right-4 bottom-4 left-4 max-w-md border border-white/24 bg-[#050505]/86 px-4 py-3 shadow-[0_18px_38px_rgba(0,0,0,0.82)] backdrop-blur-sm sm:right-auto sm:bottom-5 sm:left-5">
-                    <div className="flex items-center gap-2 text-[10px] tracking-[0.14em] text-[#A3A3A3] uppercase">
-                      <span className="tabular-nums">{project.index}</span>
-                      <span aria-hidden="true">·</span>
-                      <span>{project.category}</span>
-                      <span aria-hidden="true">·</span>
-                      <span className="tabular-nums">{project.year}</span>
+                  <div
+                    className={`absolute right-2 bottom-2 left-2 border border-white/26 bg-[#050505]/88 shadow-[0_16px_34px_rgba(0,0,0,0.88)] backdrop-blur-sm ${
+                      isSingle
+                        ? "max-w-md px-4 py-3 sm:right-auto sm:bottom-5 sm:left-5"
+                        : compactOverlay
+                          ? "px-2 py-1.5 sm:px-2.5 sm:py-1.5"
+                          : "px-2.5 py-1.5 sm:right-auto sm:bottom-3.5 sm:left-3.5 sm:max-w-[86%] sm:px-3.5 sm:py-2"
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-1.5">
+                      <div className="flex min-w-0 items-center gap-1.5 text-[8px] tracking-[0.12em] text-[#A3A3A3] uppercase sm:text-[10px]">
+                        <span className="tabular-nums">{project.index}</span>
+                        <span aria-hidden="true">·</span>
+                        <span className="truncate">{project.category}</span>
+                        {isSingle && project.year && project.year !== "—" && (
+                          <>
+                            <span aria-hidden="true">·</span>
+                            <span className="tabular-nums">{project.year}</span>
+                          </>
+                        )}
+                      </div>
+                      {hasExternalLink && (
+                        <ArrowUpRight
+                          className="h-3 w-3 shrink-0 text-[#A3A3A3]"
+                          strokeWidth={1.6}
+                          aria-hidden="true"
+                        />
+                      )}
                     </div>
-                    <h3 className="font-display mt-1 text-2xl font-normal tracking-[-0.01em] text-[#FAFAFA] md:text-[28px]">
+                    <span
+                      className={`font-display mt-0.5 block truncate font-normal tracking-[-0.01em] text-[#FAFAFA] ${
+                        isSingle
+                          ? "text-2xl leading-tight sm:text-[28px]"
+                          : compactOverlay
+                            ? "text-[12px] leading-tight sm:text-[14px]"
+                            : "text-[12px] leading-tight sm:text-[16px]"
+                      }`}
+                    >
                       {project.title}
-                    </h3>
+                    </span>
                   </div>
                 }
               >
                 <ProjectFrameVisual project={project} bare />
               </TiltedCard>
-            </div>
-          </button>
-        </article>
-      </div>
-    );
-  }
-
-  const scatterStartTime = getScatterStartTime(projects.length);
-
-  return (
-    <div ref={containerRef} className="mt-10 flex flex-col gap-6">
-      {/* Matte table stage where TiltedCards drop, stack, and scatter simultaneously */}
-      <div
-        ref={stageRef}
-        data-testid="photo-stack-stage"
-        data-phase={phase}
-        data-scatter-time={scatterStartTime.toFixed(2)}
-        aria-label="Galeria interativa de projetos"
-        className={`relative w-full ${
-          phase === "settled" ? "overflow-visible" : "overflow-hidden"
-        }`}
-        style={{ height: `${layout.stageH}px` }}
-      >
-        {/* Whisper-thin center crosshair mark anchoring the physical drop pile */}
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute top-1/2 left-1/2 h-8 w-8 -translate-x-1/2 -translate-y-1/2 opacity-20"
-        >
-          <span className="absolute top-1/2 left-0 h-[1px] w-full -translate-y-1/2 bg-white/60" />
-          <span className="absolute top-0 left-1/2 h-full w-[1px] -translate-x-1/2 bg-white/60" />
-        </div>
-
-        {/* Photographic TiltedCard project prints */}
-        {projects.map((project, index) => (
-          <button
-            key={project.id}
-            ref={(el) => {
-              cardRefs.current[index] = el;
-            }}
-            type="button"
-            data-testid="photo-stack-card"
-            data-card-index={index}
-            onClick={() => onSelectProject(index)}
-            aria-label={`Abrir visualização de ${project.title}`}
-            style={{
-              width: `${layout.cardW}px`,
-              height: `${layout.cardH}px`,
-              opacity: reducedMotion ? 1 : 0,
-              zIndex: index + 1,
-            }}
-            className="group absolute top-1/2 left-1/2 block text-left will-change-transform hover:!z-30 focus-visible:!z-30 focus-visible:outline focus-visible:outline-1 focus-visible:outline-white focus-visible:outline-offset-4"
-          >
-            <TiltedCard
-              imageSrc={project.image.trim() || undefined}
-              altText={project.imageAlt}
-              captionText={project.title}
-              rotateAmplitude={14}
-              scaleOnHover={1.08}
-              showTooltip
-              displayOverlayContent
-              overlayContent={
-                <div className="absolute right-2 bottom-2 left-2 border border-white/26 bg-[#050505]/88 px-2.5 py-1.5 shadow-[0_16px_34px_rgba(0,0,0,0.88)] backdrop-blur-sm sm:right-auto sm:bottom-3.5 sm:left-3.5 sm:max-w-[84%] sm:px-3.5 sm:py-2">
-                  <div className="flex items-center gap-1.5 text-[8px] tracking-[0.12em] text-[#A3A3A3] uppercase sm:text-[9px]">
-                    <span className="tabular-nums">{project.index}</span>
-                    <span aria-hidden="true">·</span>
-                    <span className="truncate">{project.category}</span>
-                  </div>
-                  <span className="font-display mt-0.5 block truncate text-[12px] leading-tight font-normal tracking-[-0.01em] text-[#FAFAFA] sm:text-[16px]">
-                    {project.title}
-                  </span>
-                </div>
-              }
-            >
-              <ProjectFrameVisual project={project} bare />
-            </TiltedCard>
-          </button>
-        ))}
+            </button>
+          );
+        })}
       </div>
     </div>
   );

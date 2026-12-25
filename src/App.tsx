@@ -6,6 +6,7 @@ import { AboutSection } from "./components/AboutSection";
 import { ProjectsSection } from "./components/ProjectsSection";
 import { ContactSection } from "./components/ContactSection";
 import { Footer } from "./components/Footer";
+import { Particles } from "./components/Particles";
 import { portfolioData } from "./data/portfolioData";
 import { hasConfiguredUrl } from "./utils/portfolio";
 
@@ -117,11 +118,41 @@ export default function App() {
 
       <main>
         <Hero />
-        <AboutSection />
-        <ProjectsSection />
-        <ContactSection />
+
+        {/* Background de teste (Particles) — aplicado apenas abaixo do Hero */}
+        <div className="relative bg-[#050505]">
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 z-0 overflow-clip"
+          >
+            <div className="sticky top-0 h-screen w-full">
+              <Particles
+                particleCount={200}
+                particleSpread={10}
+                speed={0.14}
+                particleColors={["#FFFFFF", "#D4D4D4", "#A3A3A3"]}
+                moveParticlesOnHover
+                particleHoverFactor={1.1}
+                alphaParticles
+                particleBaseSize={95}
+                sizeRandomness={1}
+                cameraDistance={18}
+                shape="circle"
+                className="opacity-75"
+              />
+            </div>
+            {/* Suaviza apenas a transição logo abaixo do Hero */}
+            <div className="pointer-events-none absolute inset-x-0 top-0 h-36 bg-gradient-to-b from-[#050505] to-transparent" />
+          </div>
+
+          <div className="relative z-10">
+            <AboutSection />
+            <ProjectsSection />
+            <ContactSection />
+            <Footer />
+          </div>
+        </div>
       </main>
-      <Footer />
     </div>
   );
 }

@@ -18,6 +18,7 @@ export interface DriftWallItem {
   alt?: string;
   motif?: DriftTileMotif;
   label?: string;
+  objectPosition?: string;
 }
 
 export interface DriftWallProps {
@@ -40,6 +41,7 @@ export interface DriftWallProps {
   dim?: number;
   fade?: boolean;
   overlayColor?: string;
+  randomize?: boolean;
   className?: string;
 }
 
@@ -176,6 +178,15 @@ function MonochromeMotifTile({ motif = "frame" }: { motif?: DriftTileMotif }) {
   );
 }
 
+function shuffleArray<T>(source: T[]): T[] {
+  const copy = [...source];
+  for (let i = copy.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [copy[i], copy[j]] = [copy[j], copy[i]];
+  }
+  return copy;
+}
+
 function DriftTile({
   item,
   width,
@@ -206,13 +217,16 @@ function DriftTile({
           src={item.src}
           alt={item.alt ?? ""}
           referrerPolicy="no-referrer"
-          loading="lazy"
+          loading="eager"
           onError={() => setImgError(true)}
+          style={
+            item.objectPosition
+              ? { objectPosition: item.objectPosition }
+              : undefined
+          }
           className={`h-full w-full object-cover ${grayscale ? "grayscale contrast-[1.08]" : ""}`}
         />
-      ) : (
-        <MonochromeMotifTile motif={item.motif} />
-      )}
+      ) : null}
 
       {/* Subtle architectural glaze for depth */}
       <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/45 via-transparent to-white/[0.04]" />
@@ -221,7 +235,7 @@ function DriftTile({
 }
 
 export function DriftWall({
-  items = DEFAULT_DRIFT_ITEMS,
+  items = [],
   columns = 6,
   tileWidth = 250,
   tileHeight = 166,
@@ -240,22 +254,49 @@ export function DriftWall({
   dim = 0.62,
   fade = true,
   overlayColor = "#050505",
+  randomize = true,
   className = "",
 }: DriftWallProps) {
   const planeRef = useRef<HTMLDivElement>(null);
 
-  // Organize deterministic column tracks duplicated twice for seamless loop
+  // Build randomized column tracks using only real images (avoiding adjacent repeats)
   const columnTracks = useMemo(() => {
-    const safeItems = items.length > 0 ? items : DEFAULT_DRIFT_ITEMS;
+    const validItems = items.filter((item) => Boolean(item.src?.trim()));
+    if (validItems.length === 0) return [];
+
     const perColumn = 7;
+    const totalSlots = columns * perColumn;
+    const deck: DriftWallItem[] = [];
+
+    if (randomize) {
+      while (deck.length < totalSlots) {
+        const batch = shuffleArray(validItems);
+        // Prevent same photo back-to-back across batch boundary when multiple photos exist
+        if (
+          validItems.length > 1 &&
+          deck.length > 0 &&
+          batch[0].src === deck[deck.length - 1].src
+        ) {
+          const swapIdx = batch.findIndex(
+            (candidate) => candidate.src !== deck[deck.length - 1].src
+          );
+          if (swapIdx > 0) {
+            [batch[0], batch[swapIdx]] = [batch[swapIdx], batch[0]];
+          }
+        }
+        deck.push(...batch);
+      }
+    }
 
     return Array.from({ length: columns }, (_, colIdx) => {
       const colItems: DriftWallItem[] = [];
       for (let i = 0; i < perColumn; i++) {
-        const sourceIdx = (colIdx * 3 + i * 2) % safeItems.length;
+        const sourceItem = randomize
+          ? deck[colIdx * perColumn + i]
+          : validItems[(colIdx * 3 + i * 2) % validItems.length];
         colItems.push({
-          ...safeItems[sourceIdx],
-          id: `${safeItems[sourceIdx].id}-c${colIdx}-r${i}`,
+          ...sourceItem,
+          id: `${sourceItem.id}-c${colIdx}-r${i}`,
         });
       }
 
@@ -266,10 +307,14 @@ export function DriftWall({
             ? "down"
             : "up";
 
-      // Deterministic variance per column without Math.random()
-      const factor = 1 + (((colIdx % 3) - 1) * variance);
+      // Subtle random speed variance per column
+      const factor = randomize
+        ? 1 + (Math.random() * 2 - 1) * variance
+        : 1 + ((colIdx % 3) - 1) * variance;
       const durationSec = Math.max(16, Math.round(speed * factor * 10) / 10);
-      const delaySec = -((colIdx * 7.3) % durationSec).toFixed(2);
+      const delaySec = randomize
+        ? -(Math.random() * durationSec).toFixed(2)
+        : -((colIdx * 7.3) % durationSec).toFixed(2);
 
       return {
         colIdx,
@@ -282,7 +327,7 @@ export function DriftWall({
         delaySec,
       };
     });
-  }, [items, columns, direction, speed, variance]);
+  }, [items, columns, direction, speed, variance, randomize]);
 
   // Smooth compositor-only pointer parallax (no React re-renders per mousemove)
   useEffect(() => {

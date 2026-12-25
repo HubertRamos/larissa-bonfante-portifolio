@@ -141,7 +141,7 @@ export function Header({
             {portfolioData.brand.headerWordmark}
           </a>
 
-          {/* Zone 2: Clean single-line navigation links */}
+          {/* Zone 2: Clean single-line navigation links aligned flush right on desktop */}
           <nav
             aria-label="Navegação principal"
             className="hidden md:flex items-center gap-8 text-[13px] font-medium tracking-[0.04em] text-[#A3A3A3]"
@@ -158,16 +158,8 @@ export function Header({
             ))}
           </nav>
 
-          {/* Zone 3: Single discreet action + mobile menu trigger */}
-          <div className="flex items-center shrink-0">
-            <a
-              href="#contato"
-              tabIndex={visible ? 0 : -1}
-              className="hidden md:inline-flex items-center px-5 py-2.5 text-xs font-medium tracking-[0.06em] text-[#FAFAFA] border border-white/24 transition-colors duration-200 hover:bg-[#FAFAFA] hover:text-[#050505] whitespace-nowrap shrink-0"
-            >
-              {portfolioData.headerActionLabel}
-            </a>
-
+          {/* Mobile menu trigger */}
+          <div className="flex items-center shrink-0 md:hidden">
             <button
               type="button"
               tabIndex={visible ? 0 : -1}
@@ -175,7 +167,7 @@ export function Header({
               aria-expanded={mobileMenuOpen}
               aria-controls="mobile-navigation"
               aria-label={mobileMenuOpen ? "Fechar menu de navegação" : "Abrir menu de navegação"}
-              className="inline-flex h-11 w-11 items-center justify-center text-[#FAFAFA] md:hidden"
+              className="inline-flex h-11 w-11 items-center justify-center text-[#FAFAFA]"
             >
               {mobileMenuOpen ? <X className="h-5 w-5" strokeWidth={1.5} /> : <Menu className="h-5 w-5" strokeWidth={1.5} />}
             </button>

@@ -6,6 +6,7 @@ import {
   hasConfiguredEmail,
   hasConfiguredUrl,
 } from "../utils/portfolio";
+import { AnimatedContent } from "./AnimatedContent";
 
 function XLogoIcon() {
   return (
@@ -62,10 +63,22 @@ export function ContactSection() {
       id="contato"
       className="px-6 py-24 md:px-12 md:py-32"
     >
-      <div className="mx-auto w-full max-w-[1200px] rounded-[20px] border border-white/[0.11] bg-[#000000] p-7 sm:p-10 md:p-12 lg:p-14">
+      <AnimatedContent
+        distance={48}
+        duration={0.85}
+        scale={0.985}
+        threshold={0.15}
+        className="mx-auto w-full max-w-[1200px] rounded-[20px] border border-white/[0.11] bg-[#000000] p-7 sm:p-10 md:p-12 lg:p-14"
+      >
         <div className="grid grid-cols-1 gap-10 lg:grid-cols-12 lg:items-stretch lg:gap-12">
           {/* Left column: title, concise invitation, and primary/secondary actions */}
-          <div className="flex flex-col justify-center lg:col-span-7">
+          <AnimatedContent
+            distance={26}
+            duration={0.75}
+            delay={0.1}
+            threshold={0.12}
+            className="flex flex-col justify-center lg:col-span-7"
+          >
             <h2 className="font-display text-[clamp(2.5rem,5.2vw,4.5rem)] leading-[0.98] font-normal tracking-[-0.02em] text-[#FAFAFA]">
               {contact.heading}
             </h2>
@@ -115,10 +128,16 @@ export function ContactSection() {
                 {notice}
               </p>
             )}
-          </div>
+          </AnimatedContent>
 
           {/* Right column: independent dark panel with centered icon squares and copyright */}
-          <div className="flex min-h-[220px] flex-col items-center justify-center gap-6 rounded-xl border border-white/[0.11] bg-[#050505] px-6 py-10 sm:min-h-[260px] lg:col-span-5 lg:min-h-[280px]">
+          <AnimatedContent
+            distance={26}
+            duration={0.75}
+            delay={0.2}
+            threshold={0.12}
+            className="flex min-h-[220px] flex-col items-center justify-center gap-6 rounded-xl border border-white/[0.11] bg-[#050505] px-6 py-10 sm:min-h-[260px] lg:col-span-5 lg:min-h-[280px]"
+          >
             <div className="flex items-center justify-center gap-3">
               {emailConfigured ? (
                 <a
@@ -185,9 +204,9 @@ export function ContactSection() {
             <p className="text-center text-xs text-[#737373] tabular-nums">
               {copyrightText}
             </p>
-          </div>
+          </AnimatedContent>
         </div>
-      </div>
+      </AnimatedContent>
     </section>
   );
 }

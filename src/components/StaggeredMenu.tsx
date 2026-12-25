@@ -72,18 +72,14 @@ export const StaggeredMenu: React.FC<StaggeredMenuProps> = ({
   const preLayersRef = useRef<HTMLDivElement | null>(null);
   const preLayerElsRef = useRef<HTMLElement[]>([]);
 
-  const plusHRef = useRef<HTMLSpanElement | null>(null);
-  const plusVRef = useRef<HTMLSpanElement | null>(null);
+  const lineTopRef = useRef<HTMLSpanElement | null>(null);
+  const lineMidRef = useRef<HTMLSpanElement | null>(null);
+  const lineBotRef = useRef<HTMLSpanElement | null>(null);
   const iconRef = useRef<HTMLSpanElement | null>(null);
-
-  const textInnerRef = useRef<HTMLSpanElement | null>(null);
-  const textWrapRef = useRef<HTMLSpanElement | null>(null);
-  const [textLines, setTextLines] = useState<string[]>([menuLabel, closeLabel]);
 
   const openTlRef = useRef<gsap.core.Timeline | null>(null);
   const closeTweenRef = useRef<gsap.core.Tween | null>(null);
   const spinTweenRef = useRef<gsap.core.Timeline | null>(null);
-  const textCycleAnimRef = useRef<gsap.core.Tween | null>(null);
   const colorTweenRef = useRef<gsap.core.Tween | null>(null);
 
   const scopeRef = useRef<HTMLDivElement | null>(null);
@@ -99,12 +95,12 @@ export const StaggeredMenu: React.FC<StaggeredMenuProps> = ({
       const panel = panelRef.current;
       const preContainer = preLayersRef.current;
 
-      const plusH = plusHRef.current;
-      const plusV = plusVRef.current;
+      const lineTop = lineTopRef.current;
+      const lineMid = lineMidRef.current;
+      const lineBot = lineBotRef.current;
       const icon = iconRef.current;
-      const textInner = textInnerRef.current;
 
-      if (!panel || !plusH || !plusV || !icon || !textInner) return;
+      if (!panel || !lineTop || !lineMid || !lineBot || !icon) return;
 
       let preLayers: HTMLElement[] = [];
       if (preContainer) {
@@ -118,11 +114,10 @@ export const StaggeredMenu: React.FC<StaggeredMenuProps> = ({
         gsap.set(preContainer, { xPercent: 0, opacity: 1 });
       }
 
-      gsap.set(plusH, { transformOrigin: '50% 50%', rotate: 0 });
-      gsap.set(plusV, { transformOrigin: '50% 50%', rotate: 90 });
+      gsap.set(lineTop, { transformOrigin: '50% 50%', y: -6, rotate: 0 });
+      gsap.set(lineMid, { transformOrigin: '50% 50%', y: 0, opacity: 1, scaleX: 1 });
+      gsap.set(lineBot, { transformOrigin: '50% 50%', y: 6, rotate: 0 });
       gsap.set(icon, { rotate: 0, transformOrigin: '50% 50%' });
-
-      gsap.set(textInner, { yPercent: 0 });
 
       if (toggleBtnRef.current) gsap.set(toggleBtnRef.current, { color: menuButtonColor });
     });
@@ -284,31 +279,32 @@ export const StaggeredMenu: React.FC<StaggeredMenuProps> = ({
 
   const animateIcon = useCallback((opening: boolean) => {
     const icon = iconRef.current;
-    const h = plusHRef.current;
-    const v = plusVRef.current;
-    if (!icon || !h || !v) return;
+    const top = lineTopRef.current;
+    const mid = lineMidRef.current;
+    const bot = lineBotRef.current;
+    if (!icon || !top || !mid || !bot) return;
 
     spinTweenRef.current?.kill();
 
     if (prefersReducedMotion()) {
-      gsap.set(h, { rotate: opening ? 45 : 0 });
-      gsap.set(v, { rotate: opening ? -45 : 90 });
-      gsap.set(icon, { rotate: 0, transformOrigin: '50% 50%' });
+      gsap.set(top, { y: opening ? 0 : -6, rotate: opening ? 45 : 0 });
+      gsap.set(mid, { opacity: opening ? 0 : 1, scaleX: opening ? 0.4 : 1 });
+      gsap.set(bot, { y: opening ? 0 : 6, rotate: opening ? -45 : 0 });
       return;
     }
 
     if (opening) {
-      gsap.set(icon, { rotate: 0, transformOrigin: '50% 50%' });
       spinTweenRef.current = gsap
         .timeline({ defaults: { ease: 'power4.out' } })
-        .to(h, { rotate: 45, duration: 0.5 }, 0)
-        .to(v, { rotate: -45, duration: 0.5 }, 0);
+        .to(top, { y: 0, rotate: 45, duration: 0.42 }, 0)
+        .to(mid, { opacity: 0, scaleX: 0.4, duration: 0.22 }, 0)
+        .to(bot, { y: 0, rotate: -45, duration: 0.42 }, 0);
     } else {
       spinTweenRef.current = gsap
         .timeline({ defaults: { ease: 'power3.inOut' } })
-        .to(h, { rotate: 0, duration: 0.35 }, 0)
-        .to(v, { rotate: 90, duration: 0.35 }, 0)
-        .to(icon, { rotate: 0, duration: 0.001 }, 0);
+        .to(top, { y: -6, rotate: 0, duration: 0.34 }, 0)
+        .to(mid, { opacity: 1, scaleX: 1, duration: 0.28 }, 0.06)
+        .to(bot, { y: 6, rotate: 0, duration: 0.34 }, 0);
     }
   }, []);
 
@@ -343,47 +339,6 @@ export const StaggeredMenu: React.FC<StaggeredMenuProps> = ({
     }
   }, [changeMenuColorOnOpen, menuButtonColor, openMenuButtonColor]);
 
-  const animateText = useCallback(
-    (opening: boolean) => {
-      const inner = textInnerRef.current;
-      if (!inner) return;
-
-      textCycleAnimRef.current?.kill();
-
-      const currentLabel = opening ? menuLabel : closeLabel;
-      const targetLabel = opening ? closeLabel : menuLabel;
-
-      if (prefersReducedMotion()) {
-        setTextLines([targetLabel]);
-        gsap.set(inner, { yPercent: 0 });
-        return;
-      }
-
-      const cycles = 3;
-      const seq: string[] = [currentLabel];
-      let last = currentLabel;
-      for (let i = 0; i < cycles; i++) {
-        last = last === menuLabel ? closeLabel : menuLabel;
-        seq.push(last);
-      }
-      if (last !== targetLabel) seq.push(targetLabel);
-      seq.push(targetLabel);
-
-      setTextLines(seq);
-      gsap.set(inner, { yPercent: 0 });
-
-      const lineCount = seq.length;
-      const finalShift = ((lineCount - 1) / lineCount) * 100;
-
-      textCycleAnimRef.current = gsap.to(inner, {
-        yPercent: -finalShift,
-        duration: 0.5 + lineCount * 0.07,
-        ease: 'power4.out'
-      });
-    },
-    [menuLabel, closeLabel]
-  );
-
   const toggleMenu = useCallback(() => {
     const target = !openRef.current;
     openRef.current = target;
@@ -399,8 +354,7 @@ export const StaggeredMenu: React.FC<StaggeredMenuProps> = ({
 
     animateIcon(target);
     animateColor(target);
-    animateText(target);
-  }, [playOpen, playClose, animateIcon, animateColor, animateText, onMenuOpen, onMenuClose]);
+  }, [playOpen, playClose, animateIcon, animateColor, onMenuOpen, onMenuClose]);
 
   const closeMenu = useCallback(() => {
     if (openRef.current) {
@@ -410,9 +364,8 @@ export const StaggeredMenu: React.FC<StaggeredMenuProps> = ({
       playClose();
       animateIcon(false);
       animateColor(false);
-      animateText(false);
     }
-  }, [playClose, animateIcon, animateColor, animateText, onMenuClose]);
+  }, [playClose, animateIcon, animateColor, onMenuClose]);
 
   // Close menu automatically when returning to the Hero section
   // and choreograph smooth GSAP entrance/exit of the trigger button synced with Header
@@ -616,42 +569,32 @@ export const StaggeredMenu: React.FC<StaggeredMenuProps> = ({
 
           <button
             ref={toggleBtnRef}
-            className={`sm-toggle relative inline-flex min-h-[40px] items-center gap-[0.35rem] bg-transparent border-0 cursor-pointer text-xs font-medium tracking-[0.12em] uppercase leading-none overflow-visible will-change-[transform,opacity] ${
+            className={`sm-toggle relative inline-flex h-11 w-11 items-center justify-center bg-transparent border-0 cursor-pointer overflow-visible transition-opacity duration-200 hover:opacity-75 will-change-[transform,opacity] ${
               visible ? 'pointer-events-auto' : 'pointer-events-none'
             }`}
             tabIndex={visible ? 0 : -1}
-            aria-label={open ? 'Fechar menu' : 'Abrir menu'}
+            aria-label={open ? `${closeLabel} menu` : `Abrir ${menuLabel.toLowerCase()}`}
             aria-expanded={open}
             aria-controls="staggered-menu-panel"
             onClick={toggleMenu}
             type="button"
           >
             <span
-              ref={textWrapRef}
-              className="sm-toggle-textWrap relative inline-block h-[1em] overflow-hidden whitespace-nowrap w-[var(--sm-toggle-width,auto)] min-w-[var(--sm-toggle-width,auto)]"
-              aria-hidden="true"
-            >
-              <span ref={textInnerRef} className="sm-toggle-textInner flex flex-col leading-none">
-                {textLines.map((l, i) => (
-                  <span className="sm-toggle-line block h-[1em] leading-none" key={i}>
-                    {l}
-                  </span>
-                ))}
-              </span>
-            </span>
-
-            <span
               ref={iconRef}
-              className="sm-icon relative w-[14px] h-[14px] shrink-0 inline-flex items-center justify-center [will-change:transform]"
+              className="sm-icon relative w-[22px] h-[16px] shrink-0 inline-flex items-center justify-center [will-change:transform]"
               aria-hidden="true"
             >
               <span
-                ref={plusHRef}
-                className="sm-icon-line absolute left-1/2 top-1/2 w-full h-[1.5px] bg-current rounded-[2px] -translate-x-1/2 -translate-y-1/2 [will-change:transform]"
+                ref={lineTopRef}
+                className="sm-icon-line absolute left-1/2 top-1/2 w-full h-[1.5px] bg-current rounded-full -translate-x-1/2 -translate-y-1/2 [will-change:transform]"
               />
               <span
-                ref={plusVRef}
-                className="sm-icon-line sm-icon-line-v absolute left-1/2 top-1/2 w-full h-[1.5px] bg-current rounded-[2px] -translate-x-1/2 -translate-y-1/2 [will-change:transform]"
+                ref={lineMidRef}
+                className="sm-icon-line absolute left-1/2 top-1/2 w-full h-[1.5px] bg-current rounded-full -translate-x-1/2 -translate-y-1/2 [will-change:transform,opacity]"
+              />
+              <span
+                ref={lineBotRef}
+                className="sm-icon-line absolute left-1/2 top-1/2 w-full h-[1.5px] bg-current rounded-full -translate-x-1/2 -translate-y-1/2 [will-change:transform]"
               />
             </span>
           </button>
@@ -734,14 +677,11 @@ export const StaggeredMenu: React.FC<StaggeredMenuProps> = ({
 .sm-scope .staggered-menu-header > * { pointer-events: auto; }
 .sm-scope .sm-logo { display: flex; align-items: center; user-select: none; }
 .sm-scope .sm-logo-img { display: block; height: 32px; width: auto; object-fit: contain; }
-.sm-scope .sm-toggle { position: relative; display: inline-flex; align-items: center; gap: 0.45rem; background: transparent; border: none; cursor: pointer; color: #FAFAFA; font-weight: 500; line-height: 1; overflow: visible; }
+.sm-scope .sm-toggle { position: relative; display: inline-flex; align-items: center; justify-content: center; background: transparent; border: none; cursor: pointer; color: #FAFAFA; line-height: 1; overflow: visible; }
 .sm-scope .sm-toggle:focus-visible { outline: 1px solid #FAFAFA; outline-offset: 4px; }
-.sm-scope .sm-toggle-textWrap { position: relative; margin-right: 0.35em; display: inline-block; height: 1em; overflow: hidden; white-space: nowrap; text-align: right; min-width: 5.2em; width: var(--sm-toggle-width, auto); }
-.sm-scope .sm-toggle-textInner { display: flex; flex-direction: column; line-height: 1; }
-.sm-scope .sm-toggle-line { display: block; height: 1em; line-height: 1; }
-.sm-scope .sm-icon { position: relative; width: 14px; height: 14px; flex: 0 0 14px; display: inline-flex; align-items: center; justify-content: center; will-change: transform; }
+.sm-scope .sm-icon { position: relative; width: 22px; height: 16px; flex: 0 0 22px; display: inline-flex; align-items: center; justify-content: center; will-change: transform; }
 .sm-scope .sm-panel-itemWrap { position: relative; overflow: hidden; line-height: 1.08; }
-.sm-scope .sm-icon-line { position: absolute; left: 50%; top: 50%; width: 100%; height: 1.5px; background: currentColor; border-radius: 1px; transform: translate(-50%, -50%); will-change: transform; }
+.sm-scope .sm-icon-line { position: absolute; left: 50%; top: 50%; width: 100%; height: 1.5px; background: currentColor; border-radius: 9999px; transform: translate(-50%, -50%); will-change: transform, opacity; }
 .sm-scope .staggered-menu-panel { position: absolute; top: 0; right: 0; width: clamp(280px, 38vw, 440px); height: 100%; background: #0A0A0A; border-left: 1px solid rgba(250, 250, 250, 0.14); display: flex; flex-direction: column; overflow-y: auto; z-index: 10; }
 .sm-scope [data-position='left'] .staggered-menu-panel { right: auto; left: 0; border-left: none; border-right: 1px solid rgba(250, 250, 250, 0.14); }
 .sm-scope .sm-prelayers { position: absolute; top: 0; right: 0; bottom: 0; width: clamp(280px, 38vw, 440px); pointer-events: none; z-index: 5; }

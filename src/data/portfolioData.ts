@@ -1,8 +1,42 @@
-export type ProjectCategory = "Todos" | "Identidade" | "Editorial" | "Digital" | "Direção de Arte";
+import { projectsList } from "./projects";
+
+export type ProjectCategory =
+  | "Todos"
+  | "Coleção"
+  | "Identidade"
+  | "Editorial"
+  | "Digital"
+  | "Direção de Arte";
 
 export type ProjectCategoryKey = Exclude<ProjectCategory, "Todos">;
 
 export type FrameMotif = "monolith" | "horizon" | "aperture" | "column";
+
+export interface ProjectMediaItem {
+  src: string;
+  alt?: string;
+  caption?: string;
+  /**
+   * Nome opcional do material/tecido (ex: "Crepe de alfaiataria", "Sarja").
+   */
+  materialName?: string;
+  /**
+   * Composição opcional do material (ex: "96% Poliéster · 4% Elastano").
+   */
+  composition?: string;
+  /**
+   * Observação opcional do material (ex: gramatura, caimento, acabamento).
+   */
+  details?: string;
+}
+
+export type ProjectMediaInput = string | ProjectMediaItem;
+
+export interface ProjectColorSwatch {
+  name: string;
+  hex: string;
+  pantone?: string;
+}
 
 export interface PortfolioProject {
   id: string;
@@ -10,17 +44,76 @@ export interface PortfolioProject {
   title: string;
   category: ProjectCategoryKey;
   year: string;
+  /**
+   * Texto base do projeto (mantido para compatibilidade).
+   * Se `collectionDescription` for informado, ele será exibido no modal.
+   */
   description: string;
   /**
-   * Deixe vazio enquanto a imagem final do projeto não estiver pronta.
-   * Ao preencher com um caminho local (ex: "/assets/projeto-01.jpg") ou URL válida,
-   * o site exibirá automaticamente a imagem no lugar do espaço reservado.
+   * Imagem principal exibida no card da seção Projetos.
+   * Deixe vazio enquanto a imagem não estiver pronta.
    */
   image: string;
   imageAlt: string;
+  /**
+   * Imagem de capa opcional para o modal (se omitida, usa `image`).
+   */
+  cover?: string;
+  /**
+   * Nome opcional da coleção no modal (se omitido, usa `title`).
+   */
+  collectionName?: string;
+  /**
+   * Descrição editorial da coleção exibida no modal (se omitida, usa `description`).
+   */
+  collectionDescription?: string;
+  /**
+   * Imagens do resultado final (aceita 0, 1 ou várias imagens).
+   * Cada item pode ser uma string (caminho/URL) ou `{ src, alt?, caption? }`.
+   */
+  finalImages?: ProjectMediaInput[];
+  /**
+   * Descrição opcional exibida logo abaixo das imagens do resultado final.
+   */
+  finalDescription?: string;
+  /**
+   * Imagens originais da paleta de cores (aceita 0, 1 ou várias imagens).
+   */
+  colorPaletteImages?: ProjectMediaInput[];
+  /**
+   * Amostras individuais de cor opcionais com nome, código HEX e Pantone opcional.
+   */
+  colorPalette?: ProjectColorSwatch[];
+  /**
+   * Imagens da cartela de materiais / tecidos / aviamentos (aceita 0, 1 ou várias imagens).
+   */
+  materialsImages?: ProjectMediaInput[];
+  /**
+   * Esboços, croquis e estudos do processo criativo (aceita 0, 1 ou várias imagens).
+   */
+  sketches?: ProjectMediaInput[];
   aspectClass: "aspect-[16/10]" | "aspect-[4/5]" | "aspect-[4/3]" | "aspect-[3/4]";
   layoutSpan: "wide" | "standard";
   motif: FrameMotif;
+  /**
+   * Link externo opcional para visualizar o projeto completo (ex: "https://...").
+   */
+  url?: string;
+  /**
+   * Rótulo opcional do botão/link do projeto.
+   */
+  urlLabel?: string;
+  /**
+   * Define se a imagem do card/capa será exibida em preto e branco (padrão: true).
+   * Use `false` para preservar as cores originais da foto.
+   */
+  grayscale?: boolean;
+  /**
+   * Define se as galerias editoriais internas (resultado final, paleta, materiais,
+   * esboços) serão exibidas em preto e branco (padrão: false para preservar cores
+   * e texturas reais).
+   */
+  editorialGrayscale?: boolean;
 }
 
 export interface SocialLink {
@@ -134,7 +227,7 @@ export const portfolioData: PortfolioContent = {
       { label: "Disponibilidade", value: "A definir" },
     ],
     portrait: {
-      image: "",
+      image: "/assets/aistudio/Larissa_15083d2d.jpeg",
       alt: "Retrato de Larissa Bonfante",
       caption: "Área preparada para fotografia",
       ratioLabel: "Proporção 3:4",
@@ -142,74 +235,17 @@ export const portfolioData: PortfolioContent = {
   },
   projects: {
     heading: "Projetos",
-    subtitle:
-      "Galeria preparada para receber imagens em destaque. Nenhuma obra real foi inventada nesta versão inicial.",
+    subtitle: "Seleção de coleções e projetos autorais.",
     filterCategories: [
       "Todos",
+      "Coleção",
       "Identidade",
       "Editorial",
       "Digital",
       "Direção de Arte",
     ],
     evaluatorTriggerLabel: "Classificar brief",
-    items: [
-      {
-        id: "espaco-projeto-01",
-        index: "01",
-        title: "Projeto 01 — A definir",
-        category: "Identidade",
-        year: "—",
-        description:
-          "Descrição curta do projeto, resumindo o contexto e o resultado visual em até duas linhas.",
-        image: "",
-        imageAlt: "Espaço reservado para a imagem do Projeto 01",
-        aspectClass: "aspect-[16/10]",
-        layoutSpan: "wide",
-        motif: "monolith",
-      },
-      {
-        id: "espaco-projeto-02",
-        index: "02",
-        title: "Projeto 02 — A definir",
-        category: "Editorial",
-        year: "—",
-        description:
-          "Espaço reservado para destacar uma publicação, catálogo ou estudo tipográfico.",
-        image: "",
-        imageAlt: "Espaço reservado para a imagem do Projeto 02",
-        aspectClass: "aspect-[4/5]",
-        layoutSpan: "standard",
-        motif: "column",
-      },
-      {
-        id: "espaco-projeto-03",
-        index: "03",
-        title: "Projeto 03 — A definir",
-        category: "Digital",
-        year: "—",
-        description:
-          "Espaço reservado para uma experiência digital, site ou interface minimalista.",
-        image: "",
-        imageAlt: "Espaço reservado para a imagem do Projeto 03",
-        aspectClass: "aspect-[4/5]",
-        layoutSpan: "standard",
-        motif: "horizon",
-      },
-      {
-        id: "espaco-projeto-04",
-        index: "04",
-        title: "Projeto 04 — A definir",
-        category: "Direção de Arte",
-        year: "—",
-        description:
-          "Espaço reservado para um ensaio fotográfico, campanha ou concepção estética.",
-        image: "",
-        imageAlt: "Espaço reservado para a imagem do Projeto 04",
-        aspectClass: "aspect-[16/10]",
-        layoutSpan: "wide",
-        motif: "aperture",
-      },
-    ],
+    items: projectsList,
   },
   contact: {
     heading: "Vamos conversar",
