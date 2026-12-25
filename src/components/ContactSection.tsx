@@ -91,18 +91,18 @@ export function ContactSection() {
               {emailConfigured ? (
                 <a
                   href={`mailto:${contact.email}`}
-                  className="inline-flex min-h-[46px] items-center justify-center gap-2.5 rounded-lg bg-[#FAFAFA] px-5 text-sm font-medium text-[#050505] transition-colors duration-200 hover:bg-[#E5E5E5] focus-visible:outline focus-visible:outline-1 focus-visible:outline-white focus-visible:outline-offset-2"
+                  className="btn-ink-solid inline-flex min-h-[46px] items-center justify-center gap-2.5 rounded-lg px-5 text-sm font-medium transition-colors duration-200 focus-visible:outline focus-visible:outline-1 focus-visible:outline-white focus-visible:outline-offset-2"
                 >
-                  <Mail className="h-4 w-4 shrink-0" strokeWidth={1.7} />
+                  <Mail className="h-4 w-4 shrink-0" color="#050505" strokeWidth={1.7} />
                   <span>Enviar e-mail</span>
                 </a>
               ) : (
                 <button
                   type="button"
                   onClick={() => showPendingNotice("E-mail")}
-                  className="inline-flex min-h-[46px] items-center justify-center gap-2.5 rounded-lg bg-[#FAFAFA] px-5 text-sm font-medium text-[#050505] transition-colors duration-200 hover:bg-[#E5E5E5] focus-visible:outline focus-visible:outline-1 focus-visible:outline-white focus-visible:outline-offset-2"
+                  className="btn-ink-solid inline-flex min-h-[46px] items-center justify-center gap-2.5 rounded-lg px-5 text-sm font-medium transition-colors duration-200 focus-visible:outline focus-visible:outline-1 focus-visible:outline-white focus-visible:outline-offset-2"
                 >
-                  <Mail className="h-4 w-4 shrink-0" strokeWidth={1.7} />
+                  <Mail className="h-4 w-4 shrink-0" color="#050505" strokeWidth={1.7} />
                   <span>Enviar e-mail</span>
                 </button>
               )}

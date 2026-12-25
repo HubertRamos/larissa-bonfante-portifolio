@@ -586,15 +586,15 @@ export const StaggeredMenu: React.FC<StaggeredMenuProps> = ({
             >
               <span
                 ref={lineTopRef}
-                className="sm-icon-line absolute left-1/2 top-1/2 w-full h-[1.5px] bg-current rounded-full -translate-x-1/2 -translate-y-1/2 [will-change:transform]"
+                className="sm-icon-line absolute left-1/2 top-1/2 w-full h-[1.5px] bg-[#FAFAFA] rounded-full -translate-x-1/2 -translate-y-1/2 [will-change:transform]"
               />
               <span
                 ref={lineMidRef}
-                className="sm-icon-line absolute left-1/2 top-1/2 w-full h-[1.5px] bg-current rounded-full -translate-x-1/2 -translate-y-1/2 [will-change:transform,opacity]"
+                className="sm-icon-line absolute left-1/2 top-1/2 w-full h-[1.5px] bg-[#FAFAFA] rounded-full -translate-x-1/2 -translate-y-1/2 [will-change:transform,opacity]"
               />
               <span
                 ref={lineBotRef}
-                className="sm-icon-line absolute left-1/2 top-1/2 w-full h-[1.5px] bg-current rounded-full -translate-x-1/2 -translate-y-1/2 [will-change:transform]"
+                className="sm-icon-line absolute left-1/2 top-1/2 w-full h-[1.5px] bg-[#FAFAFA] rounded-full -translate-x-1/2 -translate-y-1/2 [will-change:transform]"
               />
             </span>
           </button>
@@ -677,11 +677,11 @@ export const StaggeredMenu: React.FC<StaggeredMenuProps> = ({
 .sm-scope .staggered-menu-header > * { pointer-events: auto; }
 .sm-scope .sm-logo { display: flex; align-items: center; user-select: none; }
 .sm-scope .sm-logo-img { display: block; height: 32px; width: auto; object-fit: contain; }
-.sm-scope .sm-toggle { position: relative; display: inline-flex; align-items: center; justify-content: center; background: transparent; border: none; cursor: pointer; color: #FAFAFA; line-height: 1; overflow: visible; }
+.sm-scope .sm-toggle { position: relative; display: inline-flex; align-items: center; justify-content: center; background: transparent; background-color: transparent; border: none; -webkit-appearance: none; appearance: none; cursor: pointer; color: #FAFAFA; line-height: 1; overflow: visible; color-scheme: only dark; forced-color-adjust: none; }
 .sm-scope .sm-toggle:focus-visible { outline: 1px solid #FAFAFA; outline-offset: 4px; }
-.sm-scope .sm-icon { position: relative; width: 22px; height: 16px; flex: 0 0 22px; display: inline-flex; align-items: center; justify-content: center; will-change: transform; }
+.sm-scope .sm-icon { position: relative; width: 22px; height: 16px; flex: 0 0 22px; display: inline-flex; align-items: center; justify-content: center; will-change: transform; color-scheme: only dark; forced-color-adjust: none; }
 .sm-scope .sm-panel-itemWrap { position: relative; overflow: hidden; line-height: 1.08; }
-.sm-scope .sm-icon-line { position: absolute; left: 50%; top: 50%; width: 100%; height: 1.5px; background: currentColor; border-radius: 9999px; transform: translate(-50%, -50%); will-change: transform, opacity; }
+.sm-scope .sm-icon-line { position: absolute; left: 50%; top: 50%; width: 100%; height: 1.5px; background-color: #FAFAFA; background-image: linear-gradient(#FAFAFA, #FAFAFA); border-radius: 9999px; transform: translate(-50%, -50%); will-change: transform, opacity; color-scheme: only dark; forced-color-adjust: none; }
 .sm-scope .staggered-menu-panel { position: absolute; top: 0; right: 0; width: clamp(280px, 38vw, 440px); height: 100%; background: #0A0A0A; border-left: 1px solid rgba(250, 250, 250, 0.14); display: flex; flex-direction: column; overflow-y: auto; z-index: 10; }
 .sm-scope [data-position='left'] .staggered-menu-panel { right: auto; left: 0; border-left: none; border-right: 1px solid rgba(250, 250, 250, 0.14); }
 .sm-scope .sm-prelayers { position: absolute; top: 0; right: 0; bottom: 0; width: clamp(280px, 38vw, 440px); pointer-events: none; z-index: 5; }

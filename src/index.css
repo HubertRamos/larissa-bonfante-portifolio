@@ -14,18 +14,28 @@
 }
 
 @layer base {
+  :root {
+    color-scheme: only dark;
+    forced-color-adjust: none;
+  }
+
   html {
+    color-scheme: only dark;
+    forced-color-adjust: none;
     background-color: #050505;
     color: #FAFAFA;
     font-family: var(--font-sans);
     scroll-behavior: smooth;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
+    -webkit-text-size-adjust: 100%;
     scrollbar-width: none;
     -ms-overflow-style: none;
   }
 
   body {
+    color-scheme: only dark;
+    forced-color-adjust: none;
     margin: 0;
     min-height: 100vh;
     background-color: #050505;
@@ -35,7 +45,11 @@
     -ms-overflow-style: none;
   }
 
-  * {
+  *,
+  *::before,
+  *::after {
+    forced-color-adjust: none;
+    -webkit-tap-highlight-color: transparent;
     scrollbar-width: none;
     -ms-overflow-style: none;
   }
@@ -53,6 +67,13 @@
   button,
   a {
     cursor: pointer;
+    color-scheme: only dark;
+    forced-color-adjust: none;
+  }
+
+  button {
+    -webkit-appearance: none;
+    appearance: none;
   }
 
   :focus-visible {
@@ -178,4 +199,42 @@
 dialog::backdrop {
   background-color: rgba(5, 5, 5, 0.92);
   backdrop-filter: blur(6px);
+}
+
+/* Primary light CTA button locked against mobile browser auto-dark inversion */
+.btn-ink-solid {
+  color-scheme: only dark;
+  forced-color-adjust: none;
+  background-color: #FAFAFA;
+  background-image: linear-gradient(#FAFAFA, #FAFAFA);
+  border: 1px solid #FAFAFA;
+  color: #050505;
+  -webkit-text-fill-color: #050505;
+}
+
+.btn-ink-solid:hover {
+  background-color: #E5E5E5;
+  background-image: linear-gradient(#E5E5E5, #E5E5E5);
+  border-color: #E5E5E5;
+  color: #050505;
+  -webkit-text-fill-color: #050505;
+}
+
+/* Fallback rgba border colors for mobile WebViews lacking color-mix / 8-digit hex */
+@supports not (color: color-mix(in lab, red, red)) {
+  .border-white\/8 { border-color: rgba(255, 255, 255, 0.08); }
+  .border-white\/10 { border-color: rgba(255, 255, 255, 0.10); }
+  .border-white\/\[0\.11\] { border-color: rgba(255, 255, 255, 0.11); }
+  .border-white\/12 { border-color: rgba(255, 255, 255, 0.12); }
+  .border-white\/14 { border-color: rgba(255, 255, 255, 0.14); }
+  .border-white\/15 { border-color: rgba(255, 255, 255, 0.15); }
+  .border-white\/16 { border-color: rgba(255, 255, 255, 0.16); }
+  .border-white\/18 { border-color: rgba(255, 255, 255, 0.18); }
+  .border-white\/20 { border-color: rgba(255, 255, 255, 0.20); }
+  .border-white\/22 { border-color: rgba(255, 255, 255, 0.22); }
+  .border-white\/25 { border-color: rgba(255, 255, 255, 0.25); }
+  .border-white\/26 { border-color: rgba(255, 255, 255, 0.26); }
+  .hover\:border-white\/28:hover { border-color: rgba(255, 255, 255, 0.28); }
+  .hover\:border-white\/38:hover { border-color: rgba(255, 255, 255, 0.38); }
+  .hover\:border-white\/40:hover { border-color: rgba(255, 255, 255, 0.40); }
 }
