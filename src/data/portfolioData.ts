@@ -1,4 +1,5 @@
 import { projectsList } from "./projects";
+import { educationList, type EducationItem } from "./education";
 
 export type ProjectCategory =
   | "Todos"
@@ -170,6 +171,11 @@ export interface PortfolioContent {
     evaluatorTriggerLabel: string;
     items: PortfolioProject[];
   };
+  education: {
+    heading: string;
+    subtitle: string;
+    items: EducationItem[];
+  };
   contact: {
     heading: string;
     lead: string;
@@ -246,6 +252,11 @@ export const portfolioData: PortfolioContent = {
     ],
     evaluatorTriggerLabel: "Classificar brief",
     items: projectsList,
+  },
+  education: {
+    heading: "Formação e Certificações",
+    subtitle: "Trajetória acadêmica, cursos e certificações selecionados.",
+    items: educationList,
   },
   contact: {
     heading: "Vamos conversar",

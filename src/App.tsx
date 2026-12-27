@@ -4,6 +4,7 @@ import { StaggeredMenu } from "./components/StaggeredMenu";
 import { Hero } from "./components/Hero";
 import { AboutSection } from "./components/AboutSection";
 import { ProjectsSection } from "./components/ProjectsSection";
+import { EducationSection } from "./components/EducationSection";
 import { ContactSection } from "./components/ContactSection";
 import { Footer } from "./components/Footer";
 import { Particles } from "./components/Particles";
@@ -159,6 +160,7 @@ export default function App() {
           <div className="relative z-10">
             <AboutSection />
             <ProjectsSection />
+            <EducationSection />
             <ContactSection />
             <Footer />
           </div>
