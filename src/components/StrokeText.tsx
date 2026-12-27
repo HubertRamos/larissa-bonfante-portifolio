@@ -263,16 +263,59 @@ const StrokeText = ({
     let timeline: gsap.core.Timeline | null = null;
     let scrollTrigger: ReturnType<typeof ScrollTrigger.create> | null = null;
     let redraw: gsap.core.Timeline | null = null;
-    const listeners: (() => void)[] = [];
+    const desktopPointerMq = window.matchMedia('(hover: hover) and (pointer: fine)');
+    const cleanups: (() => void)[] = [];
 
-    const listen = (handler: () => void) => {
-      root.addEventListener('pointerenter', handler);
-      listeners.push(handler);
+    const bindInteraction = (handler: () => void) => {
+      let touchStart: { id: number; x: number; y: number; time: number } | null = null;
+
+      const onPointerEnter = (event: PointerEvent) => {
+        if (!desktopPointerMq.matches || event.pointerType === 'touch') return;
+        handler();
+      };
+
+      const onPointerDown = (event: PointerEvent) => {
+        if (desktopPointerMq.matches || !event.isPrimary) return;
+        touchStart = {
+          id: event.pointerId,
+          x: event.clientX,
+          y: event.clientY,
+          time: performance.now()
+        };
+      };
+
+      const onPointerCancel = () => {
+        touchStart = null;
+      };
+
+      const onPointerUp = (event: PointerEvent) => {
+        if (desktopPointerMq.matches || !touchStart || event.pointerId !== touchStart.id) return;
+        const dx = event.clientX - touchStart.x;
+        const dy = event.clientY - touchStart.y;
+        const dt = performance.now() - touchStart.time;
+        touchStart = null;
+        // Intentional tap only: reject scroll gestures, swipes, and long presses
+        if (Math.hypot(dx, dy) <= 10 && dt <= 450) {
+          handler();
+        }
+      };
+
+      root.addEventListener('pointerenter', onPointerEnter);
+      root.addEventListener('pointerdown', onPointerDown, { passive: true });
+      root.addEventListener('pointerup', onPointerUp, { passive: true });
+      root.addEventListener('pointercancel', onPointerCancel, { passive: true });
+
+      cleanups.push(() => {
+        root.removeEventListener('pointerenter', onPointerEnter);
+        root.removeEventListener('pointerdown', onPointerDown);
+        root.removeEventListener('pointerup', onPointerUp);
+        root.removeEventListener('pointercancel', onPointerCancel);
+      });
     };
 
     if (trigger === 'hover') {
       setEnd();
-      listen(() => {
+      bindInteraction(() => {
         timeline?.kill();
         timeline = build();
         timeline.play(0);
@@ -291,7 +334,7 @@ const StrokeText = ({
       }
 
       if (hoverRedraw && trigger !== 'loop') {
-        listen(() => {
+        bindInteraction(() => {
           if (!timeline || timeline.progress() < 1 || redraw?.isActive()) return;
           redraw?.kill();
           redraw = gsap
@@ -313,7 +356,7 @@ const StrokeText = ({
         : null;
 
     return () => {
-      listeners.forEach(handler => root.removeEventListener('pointerenter', handler));
+      cleanups.forEach(fn => fn());
       scrollTrigger?.kill();
       timeline?.kill();
       redraw?.kill();
