@@ -257,7 +257,6 @@ export function DriftWall({
   randomize = true,
   className = "",
 }: DriftWallProps) {
-  const rootRef = useRef<HTMLDivElement>(null);
   const planeRef = useRef<HTMLDivElement>(null);
 
   // Build randomized column tracks using only real images (avoiding adjacent repeats)
@@ -330,187 +329,58 @@ export function DriftWall({
     });
   }, [items, columns, direction, speed, variance, randomize]);
 
-  // Desktop: smooth compositor-only pointer parallax (preserved verbatim).
-  // Mobile/touch: slow, organic autonomous 3D sway paused when offscreen.
+  // Smooth compositor-only pointer parallax (no React re-renders per mousemove)
   useEffect(() => {
-    const root = rootRef.current;
     const plane = planeRef.current;
-    if (!root || !plane || parallax <= 0 || typeof window === "undefined") return;
+    if (!plane || parallax <= 0) return;
 
-    const reducedMq = window.matchMedia("(prefers-reduced-motion: reduce)");
-    const desktopPointerMq = window.matchMedia("(hover: hover) and (pointer: fine)");
-
-    let rafId = 0;
-    let active = false;
-    let inViewport = true;
-    let elapsed = 0;
-    let lastTime = performance.now();
+    const prefersReduced =
+      typeof window !== "undefined" &&
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (prefersReduced) return;
 
     let targetX = 0;
     let targetY = 0;
     let currentX = 0;
     let currentY = 0;
+    let rafId = 0;
+    let active = false;
 
-    let pointerBound = false;
-    let io: IntersectionObserver | null = null;
-
-    const writeTransform = (xDeg: number, yDeg: number) => {
-      plane.style.transform = `translate3d(-50%, -50%, ${-depth}px) rotateX(${
-        tilt + yDeg
-      }deg) rotateY(${turn + xDeg}deg) rotateZ(${roll}deg)`;
-    };
-
-    const stopLoop = () => {
-      if (rafId) {
-        window.cancelAnimationFrame(rafId);
-        rafId = 0;
-      }
-      active = false;
-    };
-
-    // Desktop mouse parallax (identical math, easing, and angles)
-    const updateDesktopTransform = () => {
+    const updateTransform = () => {
       currentX += (targetX - currentX) * 0.06;
       currentY += (targetY - currentY) * 0.06;
-      writeTransform(currentX, currentY);
+
+      plane.style.transform = `translate3d(-50%, -50%, ${-depth}px) rotateX(${
+        tilt + currentY
+      }deg) rotateY(${turn + currentX}deg) rotateZ(${roll}deg)`;
 
       if (Math.abs(targetX - currentX) > 0.01 || Math.abs(targetY - currentY) > 0.01) {
-        rafId = window.requestAnimationFrame(updateDesktopTransform);
+        rafId = window.requestAnimationFrame(updateTransform);
       } else {
         active = false;
-        rafId = 0;
       }
     };
 
     const onPointerMove = (event: PointerEvent) => {
-      if (event.pointerType === "touch") return;
       const nx = (event.clientX / window.innerWidth) * 2 - 1;
       const ny = (event.clientY / window.innerHeight) * 2 - 1;
       targetX = nx * parallax;
       targetY = -ny * (parallax * 0.7);
       if (!active) {
         active = true;
-        rafId = window.requestAnimationFrame(updateDesktopTransform);
+        rafId = window.requestAnimationFrame(updateTransform);
       }
     };
 
-    // Mobile/touch organic autonomous 3D sway (~±1.5° to ±2°)
-    const ampX = Math.min(2.0, Math.max(1.5, parallax * 0.45));
-    const ampY = Math.min(1.8, Math.max(1.4, parallax * 0.38));
-
-    const updateMobileTransform = (now: number) => {
-      if (!inViewport || document.hidden || reducedMq.matches || desktopPointerMq.matches) {
-        active = false;
-        rafId = 0;
-        return;
-      }
-
-      const dt = Math.min(0.05, Math.max(0.001, (now - lastTime) * 0.001));
-      lastTime = now;
-      elapsed += dt;
-
-      const ox = Math.sin(elapsed * 0.31) * 0.65 + Math.sin(elapsed * 0.13 + 1.4) * 0.35;
-      const oy = Math.sin(elapsed * 0.23 + 0.7) * 0.62 + Math.cos(elapsed * 0.11 + 2.1) * 0.38;
-
-      targetX = ox * ampX;
-      targetY = oy * ampY;
-      currentX += (targetX - currentX) * 0.06;
-      currentY += (targetY - currentY) * 0.06;
-      writeTransform(currentX, currentY);
-
-      rafId = window.requestAnimationFrame(updateMobileTransform);
-    };
-
-    const startMobileLoop = () => {
-      if (active || !inViewport || document.hidden || reducedMq.matches || desktopPointerMq.matches) {
-        return;
-      }
-      active = true;
-      lastTime = performance.now();
-      rafId = window.requestAnimationFrame(updateMobileTransform);
-    };
-
-    const cleanupDesktop = () => {
-      if (pointerBound) {
-        window.removeEventListener("pointermove", onPointerMove);
-        pointerBound = false;
-      }
-    };
-
-    const cleanupMobile = () => {
-      if (io) {
-        io.disconnect();
-        io = null;
-      }
-    };
-
-    const configureMode = () => {
-      stopLoop();
-      cleanupDesktop();
-      cleanupMobile();
-
-      if (reducedMq.matches) {
-        targetX = 0;
-        targetY = 0;
-        currentX = 0;
-        currentY = 0;
-        writeTransform(0, 0);
-        return;
-      }
-
-      if (desktopPointerMq.matches) {
-        targetX = 0;
-        targetY = 0;
-        currentX = 0;
-        currentY = 0;
-        writeTransform(0, 0);
-        pointerBound = true;
-        window.addEventListener("pointermove", onPointerMove, { passive: true });
-      } else {
-        io = new IntersectionObserver(
-          (entries) => {
-            const entry = entries[0];
-            if (!entry) return;
-            inViewport = entry.isIntersecting;
-            if (inViewport) {
-              startMobileLoop();
-            } else {
-              stopLoop();
-            }
-          },
-          { threshold: 0 }
-        );
-        io.observe(root);
-      }
-    };
-
-    const onVisibilityChange = () => {
-      if (desktopPointerMq.matches || reducedMq.matches) return;
-      if (document.hidden) {
-        stopLoop();
-      } else if (inViewport) {
-        startMobileLoop();
-      }
-    };
-
-    configureMode();
-    reducedMq.addEventListener("change", configureMode);
-    desktopPointerMq.addEventListener("change", configureMode);
-    document.addEventListener("visibilitychange", onVisibilityChange);
-
+    window.addEventListener("pointermove", onPointerMove, { passive: true });
     return () => {
-      stopLoop();
-      cleanupDesktop();
-      cleanupMobile();
-      reducedMq.removeEventListener("change", configureMode);
-      desktopPointerMq.removeEventListener("change", configureMode);
-      document.removeEventListener("visibilitychange", onVisibilityChange);
+      window.removeEventListener("pointermove", onPointerMove);
+      if (rafId) window.cancelAnimationFrame(rafId);
     };
   }, [tilt, turn, roll, depth, parallax]);
 
   return (
     <div
-      ref={rootRef}
       aria-hidden="true"
       data-testid="drift-wall"
       style={{ perspective: `${perspective}px` }}

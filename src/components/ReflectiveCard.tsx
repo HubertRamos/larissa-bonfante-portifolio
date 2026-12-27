@@ -49,19 +49,12 @@ export function ReflectiveCard({
   grayscale = true,
   className = "",
 }: ReflectiveCardProps) {
-  const wrapperRef = useRef<HTMLDivElement>(null);
   const cardRef = useRef<HTMLDivElement>(null);
   const frameRef = useRef<number | null>(null);
   const targetRef = useRef({ rx: 0, ry: 0, mx: 50, my: 50, hover: 0 });
   const currentRef = useRef({ rx: 0, ry: 0, mx: 50, my: 50, hover: 0 });
-  const mobileClockRef = useRef({ elapsed: 0, lastTime: 0, inViewport: false });
   const [imageError, setImageError] = useState(false);
   const [reducedMotion, setReducedMotion] = useState(false);
-  const [canHoverFine, setCanHoverFine] = useState(() =>
-    typeof window === "undefined"
-      ? true
-      : window.matchMedia("(hover: hover) and (pointer: fine)").matches
-  );
 
   const noiseId = `reflective-grain-${useId().replace(/[^a-zA-Z0-9_-]/g, "")}`;
   const clampedMetal = Math.max(0, Math.min(1, metalness));
@@ -74,24 +67,13 @@ export function ReflectiveCard({
 
   useEffect(() => {
     const mq = window.matchMedia("(prefers-reduced-motion: reduce)");
-    const pointerMq = window.matchMedia("(hover: hover) and (pointer: fine)");
-    const syncReduced = () => setReducedMotion(mq.matches);
-    const syncPointer = () => setCanHoverFine(pointerMq.matches);
-    syncReduced();
-    syncPointer();
-    mq.addEventListener("change", syncReduced);
-    pointerMq.addEventListener("change", syncPointer);
-    return () => {
-      mq.removeEventListener("change", syncReduced);
-      pointerMq.removeEventListener("change", syncPointer);
-    };
+    const sync = () => setReducedMotion(mq.matches);
+    sync();
+    mq.addEventListener("change", sync);
+    return () => mq.removeEventListener("change", sync);
   }, []);
 
-  const applyTransform = (
-    el: HTMLDivElement,
-    sweepPos = -40,
-    sweepAlpha = 0
-  ) => {
+  const applyTransform = (el: HTMLDivElement) => {
     const { rx, ry, mx, my, hover } = currentRef.current;
     const scale = 1 + hover * 0.018;
     const angle = 115 + (mx - 50) * 0.9;
@@ -106,11 +88,8 @@ export function ReflectiveCard({
     el.style.setProperty("--rc-hover", hover.toFixed(3));
     el.style.setProperty("--rc-sx", `${shadowX}px`);
     el.style.setProperty("--rc-sy", `${shadowY}px`);
-    el.style.setProperty("--rc-sweep-pos", `${sweepPos.toFixed(1)}%`);
-    el.style.setProperty("--rc-sweep-alpha", `${sweepAlpha.toFixed(3)}`);
   };
 
-  // Desktop cursor spring loop (exact existing behavior)
   const startLoop = () => {
     if (frameRef.current !== null) return;
 
@@ -157,121 +136,6 @@ export function ReflectiveCard({
     frameRef.current = requestAnimationFrame(tick);
   };
 
-  // Mobile/touch autonomous subtle 3D tilt (±2°–3°) + occasional slow diagonal sheen sweep
-  useEffect(() => {
-    const wrapper = wrapperRef.current;
-    const card = cardRef.current;
-    if (!wrapper || !card) return undefined;
-
-    if (frameRef.current !== null) {
-      cancelAnimationFrame(frameRef.current);
-      frameRef.current = null;
-    }
-
-    if (reducedMotion || canHoverFine) {
-      currentRef.current = { rx: 0, ry: 0, mx: 50, my: 50, hover: 0 };
-      targetRef.current = { rx: 0, ry: 0, mx: 50, my: 50, hover: 0 };
-      applyTransform(card, -40, 0);
-      return undefined;
-    }
-
-    const mobileAmp = Math.min(2.8, Math.max(2.0, tiltAmplitude * 0.26));
-    const sweepPeriod = 7.6;
-    const sweepDuration = 2.6;
-    const clock = mobileClockRef.current;
-
-    const easeInOutCubic = (u: number) =>
-      u < 0.5 ? 4 * u * u * u : 1 - Math.pow(-2 * u + 2, 3) / 2;
-
-    const stopMobile = () => {
-      if (frameRef.current !== null) {
-        cancelAnimationFrame(frameRef.current);
-        frameRef.current = null;
-      }
-    };
-
-    const tickMobile = (now: number) => {
-      const el = cardRef.current;
-      if (!el || !clock.inViewport || document.hidden) {
-        frameRef.current = null;
-        return;
-      }
-
-      const dt = Math.min(0.05, Math.max(0.001, (now - clock.lastTime) * 0.001));
-      clock.lastTime = now;
-      clock.elapsed += dt;
-
-      const t = clock.elapsed;
-      const sx = Math.sin(t * 0.42) * 0.64 + Math.sin(t * 0.19 + 1.1) * 0.36;
-      const sy = Math.sin(t * 0.31 + 0.6) * 0.6 + Math.cos(t * 0.17 + 2.3) * 0.4;
-
-      const tgt = targetRef.current;
-      tgt.rx = sy * mobileAmp;
-      tgt.ry = sx * mobileAmp;
-      tgt.mx = 50 + sx * 18;
-      tgt.my = 50 - sy * 16;
-      tgt.hover = 0.48;
-
-      const ease = 0.06;
-      const cur = currentRef.current;
-      cur.rx += (tgt.rx - cur.rx) * ease;
-      cur.ry += (tgt.ry - cur.ry) * ease;
-      cur.mx += (tgt.mx - cur.mx) * ease;
-      cur.my += (tgt.my - cur.my) * ease;
-      cur.hover += (tgt.hover - cur.hover) * ease;
-
-      // Occasional slow metallic diagonal sweep (starts gently ~1.2s after entering view)
-      const cyclePos = (t + 1.4) % sweepPeriod;
-      let sweepPos = -40;
-      let sweepAlpha = 0;
-      if (cyclePos >= 2.6 && cyclePos <= 2.6 + sweepDuration) {
-        const rawU = (cyclePos - 2.6) / sweepDuration;
-        const easedU = easeInOutCubic(rawU);
-        sweepPos = -35 + easedU * 170;
-        sweepAlpha = Math.sin(rawU * Math.PI);
-      }
-
-      applyTransform(el, sweepPos, sweepAlpha);
-      frameRef.current = requestAnimationFrame(tickMobile);
-    };
-
-    const startMobile = () => {
-      if (frameRef.current !== null || !clock.inViewport || document.hidden) return;
-      clock.lastTime = performance.now();
-      frameRef.current = requestAnimationFrame(tickMobile);
-    };
-
-    const io = new IntersectionObserver(
-      (entries) => {
-        const entry = entries[0];
-        if (!entry) return;
-        clock.inViewport = entry.isIntersecting;
-        if (clock.inViewport) {
-          startMobile();
-        } else {
-          stopMobile();
-        }
-      },
-      { threshold: 0.15 }
-    );
-    io.observe(wrapper);
-
-    const onVisibilityChange = () => {
-      if (document.hidden) {
-        stopMobile();
-      } else if (clock.inViewport) {
-        startMobile();
-      }
-    };
-    document.addEventListener("visibilitychange", onVisibilityChange);
-
-    return () => {
-      stopMobile();
-      io.disconnect();
-      document.removeEventListener("visibilitychange", onVisibilityChange);
-    };
-  }, [canHoverFine, reducedMotion, tiltAmplitude]);
-
   useEffect(() => {
     return () => {
       if (frameRef.current !== null) {
@@ -281,7 +145,7 @@ export function ReflectiveCard({
   }, []);
 
   const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (reducedMotion || !canHoverFine || e.pointerType === "touch") return;
+    if (reducedMotion || e.pointerType === "touch") return;
     const el = cardRef.current;
     if (!el) return;
 
@@ -300,7 +164,6 @@ export function ReflectiveCard({
   };
 
   const handlePointerLeave = () => {
-    if (!canHoverFine) return;
     targetRef.current = { rx: 0, ry: 0, mx: 50, my: 50, hover: 0 };
     startLoop();
   };
@@ -314,7 +177,6 @@ export function ReflectiveCard({
 
   return (
     <div
-      ref={wrapperRef}
       className={`relative [perspective:1100px] ${className}`.trim()}
       onPointerMove={handlePointerMove}
       onPointerLeave={handlePointerLeave}
@@ -367,43 +229,25 @@ export function ReflectiveCard({
             <rect width="100%" height="100%" filter={`url(#${noiseId})`} />
           </svg>
 
-          {/* Dynamic metallic diagonal reflection band (preserved verbatim on desktop) */}
+          {/* Dynamic metallic diagonal reflection band */}
           <div
             aria-hidden="true"
             className="absolute inset-0 transition-opacity duration-300"
             style={{
-              opacity: canHoverFine ? clampedMetal * 0.52 : clampedMetal * 0.34,
+              opacity: clampedMetal * 0.52,
               background:
                 "linear-gradient(var(--rc-angle, 115deg), transparent 18%, rgba(255,255,255,0.06) 34%, rgba(255,255,255,0.28) 47%, rgba(255,255,255,0.04) 58%, transparent 74%)",
               mixBlendMode: "screen",
             }}
           />
 
-          {/* Occasional slow metallic light sweep on touch/mobile devices */}
-          {!reducedMotion && !canHoverFine && (
-            <div
-              aria-hidden="true"
-              className="absolute inset-0 will-change-[opacity,transform]"
-              style={{
-                opacity: `calc(var(--rc-sweep-alpha, 0) * ${0.62 * clampedMetal})`,
-                background:
-                  "linear-gradient(var(--rc-angle, 118deg), transparent 0%, rgba(255,255,255,0.06) 36%, rgba(255,255,255,0.34) 50%, rgba(255,255,255,0.06) 64%, transparent 100%)",
-                backgroundSize: "100% 100%",
-                transform: "translate3d(calc(var(--rc-sweep-pos, -40%) - 50%), 0, 0) scaleX(1.35)",
-                mixBlendMode: "screen",
-              }}
-            />
-          )}
-
-          {/* Cursor-tracking specular glare spotlight (restrained and synchronized on mobile) */}
+          {/* Cursor-tracking specular glare spotlight */}
           {!reducedMotion && (
             <div
               aria-hidden="true"
               className="absolute inset-0"
               style={{
-                opacity: canHoverFine
-                  ? `calc(0.18 + var(--rc-hover, 0) * ${0.42 * clampedMetal})`
-                  : `calc(0.14 + var(--rc-sweep-alpha, 0) * ${0.14 * clampedMetal})`,
+                opacity: `calc(0.18 + var(--rc-hover, 0) * ${0.42 * clampedMetal})`,
                 background:
                   "radial-gradient(circle at var(--rc-mx, 50%) var(--rc-my, 50%), rgba(255,255,255,0.65) 0%, rgba(255,255,255,0.14) 24%, transparent 56%)",
                 mixBlendMode: "soft-light",
