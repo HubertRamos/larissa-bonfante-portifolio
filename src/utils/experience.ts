@@ -226,3 +226,63 @@ export function getNextExperienceIndex(
   }
   return Math.max(0, currentIndex - 1);
 }
+
+/**
+ * Extracts a clean 4-digit year (or compact token) for the sticky rolling chapter display.
+ * Prefers the start year so every milestone shows a crisp chronological anchor.
+ */
+export function extractTimelineAnchorYear(
+  startDate: string,
+  endDate?: string,
+  current?: boolean
+): { year: string; qualifier: string } {
+  const startClean = normalizeExperienceText(startDate);
+  const endClean = normalizeExperienceText(endDate);
+  const startYear = startClean.match(/\b(19|20)\d{2}\b/)?.[0] ?? "";
+  const endYear = endClean.match(/\b(19|20)\d{2}\b/)?.[0] ?? "";
+
+  if (startYear) {
+    if (current && !endYear) {
+      return { year: startYear, qualifier: "Atual" };
+    }
+    if (endYear && endYear !== startYear) {
+      return { year: startYear, qualifier: `— ${endYear}` };
+    }
+    return { year: startYear, qualifier: "" };
+  }
+
+  if (endYear) {
+    return { year: endYear, qualifier: "" };
+  }
+
+  return {
+    year: current ? "Atual" : startClean || "—",
+    qualifier: "",
+  };
+}
+
+/**
+ * Determines which vertical timeline milestone is currently active based on measured
+ * marker center coordinates (relative to the timeline container) and the current
+ * reading focal position (also relative to the timeline container).
+ */
+export function computeVerticalActiveIndex(
+  markerCenters: number[],
+  localFocalY: number,
+  leadOffsetPx = 28
+): number {
+  const count = markerCenters.length;
+  if (count === 0) return -1;
+  if (count === 1) return 0;
+
+  let active = 0;
+  for (let i = 0; i < count; i += 1) {
+    if (markerCenters[i] <= localFocalY + leadOffsetPx) {
+      active = i;
+    } else {
+      break;
+    }
+  }
+  return active;
+}
+

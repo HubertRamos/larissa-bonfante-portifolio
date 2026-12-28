@@ -1,8 +1,6 @@
-import { useEffect, useRef, useState, type CSSProperties } from "react";
+import { Plus } from "lucide-react";
 import type { ExperienceItem } from "../data/experience";
 import {
-  computePanelFlexWeight,
-  extractPeriodHeadline,
   formatExperiencePeriod,
   getPanelHighlightLists,
   hasSafeExperienceImage,
@@ -11,264 +9,281 @@ import {
 export interface ExperiencePanelProps {
   item: ExperienceItem;
   index: number;
-  total: number;
   isActive: boolean;
-  isSelected: boolean;
-  isMobileVisible: boolean;
-  activeIndex: number;
-  onSelect: (index: number) => void;
-  onToggleSelect: (index: number) => void;
-  registerPanel?: (index: number, el: HTMLElement | null) => void;
+  isPassed: boolean;
+  isExpanded: boolean;
+  showSpineNode: boolean;
+  onFocusNode: (index: number) => void;
+  onToggleExpand: (index: number) => void;
+  registerMarker?: (index: number, el: HTMLElement | null) => void;
+  registerChapter?: (index: number, el: HTMLElement | null) => void;
 }
 
 /**
- * Architectural horizontal expanding panel shared across mobile and desktop.
- *
- * Mobile behavior:
- * - Shows the active panel + up to 2 adjacent closed strips.
- *
- * Reading / pop-out behavior:
- * - Clicking/tapping the active card never pushes neighboring strips sideways.
- * - Instead, ExperienceSection lifts an elevated floating copy straight out
- *   of this panel's exact position with smooth scrolling unlocked.
+ * Editorial vertical chronicle chapter aligned to the scroll-drawn spine.
+ * Renders all primary context (period, company, optional logo, role, summary)
+ * immediately at AA contrast, and smoothly expands detailed numbered lists
+ * (`Responsabilidades` / `Atividades`) inline without shifting or trapping scroll.
  */
 export function ExperiencePanel({
   item,
   index,
-  total,
   isActive,
-  isSelected,
-  isMobileVisible,
-  activeIndex,
-  onSelect,
-  onToggleSelect,
-  registerPanel,
+  isPassed,
+  isExpanded,
+  showSpineNode,
+  onFocusNode,
+  onToggleExpand,
+  registerMarker,
+  registerChapter,
 }: ExperiencePanelProps) {
-  const scrollAreaRef = useRef<HTMLDivElement>(null);
-  const [hasOverflow, setHasOverflow] = useState(false);
-
   const period = formatExperiencePeriod(
-    item.startDate,
-    item.endDate,
-    item.current
-  );
-  const compactPeriod = extractPeriodHeadline(
     item.startDate,
     item.endDate,
     item.current
   );
   const hasLogo = hasSafeExperienceImage(item.logo);
   const { responsibilities, activities } = getPanelHighlightLists(item);
-
-  const desktopWeight = computePanelFlexWeight(index, activeIndex, total);
-  const mobileCollapsedOut = !isMobileVisible;
-  const mobileWeight = isMobileVisible ? (isActive ? 4.6 : 0.72) : 0;
-
-  useEffect(() => {
-    const el = scrollAreaRef.current;
-    if (!el || !isActive) return undefined;
-
-    const measure = () => {
-      setHasOverflow(el.scrollHeight > el.clientHeight + 4);
-    };
-
-    measure();
-    const ro = new ResizeObserver(measure);
-    ro.observe(el);
-    return () => ro.disconnect();
-  }, [isActive, item]);
-
-  const handlePanelClick = () => {
-    if (!isActive) {
-      onSelect(index);
-      return;
-    }
-    onToggleSelect(index);
-  };
+  const hasDetails = responsibilities.length > 0 || activities.length > 0;
+  const detailsId = `experience-details-${item.id}`;
 
   return (
     <article
-      ref={(el) => registerPanel?.(index, el)}
+      ref={(el) => registerChapter?.(index, el)}
+      id={`experiencia-${item.id}`}
       data-testid={`experience-panel-${index}`}
       data-active={isActive ? "true" : "false"}
-      data-selected={isSelected ? "true" : "false"}
-      data-mobile-visible={mobileCollapsedOut ? "false" : "true"}
-      aria-expanded={isActive}
-      style={
-        {
-          "--exp-grow-mobile": String(mobileWeight),
-          "--exp-grow-desktop": String(desktopWeight),
-          flexBasis: "0%",
-        } as CSSProperties
-      }
-      className={`group relative flex h-full [flex-grow:var(--exp-grow-mobile)] overflow-hidden transition-[flex-grow,min-width,opacity,background-color,border-color] duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] md:[flex-grow:var(--exp-grow-desktop)] md:min-w-[68px] md:border-r md:border-white/[0.1] md:opacity-100 md:pointer-events-auto ${
-        mobileCollapsedOut
-          ? "pointer-events-none min-w-0 border-r-0 opacity-0"
-          : "min-w-[40px] border-r border-white/[0.1] opacity-100 sm:min-w-[46px]"
-      } ${
-        isActive
-          ? "cursor-pointer bg-[#0B0B0E]/92 hover:border-white/[0.22] hover:bg-[#0D0D11]/95"
-          : "cursor-pointer bg-[#08080A]/84 hover:bg-[#111114]/90"
-      }`}
-      onClick={handlePanelClick}
+      data-expanded={isExpanded ? "true" : "false"}
+      className="group relative flex w-full items-stretch gap-4 sm:gap-6 md:gap-9"
     >
-      {/* Inactive vertical strip trigger (accessible button covering collapsed panel) */}
-      <button
-        type="button"
-        tabIndex={isActive ? -1 : 0}
-        aria-hidden={isActive}
-        aria-label={`Ver experiência ${item.index}: ${item.company} — ${item.role}`}
-        onClick={(e) => {
-          e.stopPropagation();
-          onSelect(index);
-        }}
-        className={`absolute inset-0 z-20 flex flex-col items-center justify-between py-4 transition-opacity duration-300 focus-visible:outline-1 focus-visible:outline-offset-[-4px] focus-visible:outline-[#FAFAFA] md:py-7 ${
-          isActive ? "pointer-events-none opacity-0" : "opacity-100"
-        }`}
-      >
-        <span className="text-[10px] font-medium tracking-[0.16em] tabular-nums text-[#A3A3A3] transition-colors group-hover:text-[#FAFAFA] md:text-[11px] md:tracking-[0.2em]">
-          {item.index}
-        </span>
-
-        <span className="max-h-[210px] truncate text-[10px] font-medium uppercase tracking-[0.14em] text-[#A3A3A3] transition-colors [writing-mode:vertical-rl] rotate-180 group-hover:text-[#FAFAFA] md:max-h-[260px] md:text-[12px] md:tracking-[0.18em]">
-          {item.company}
-        </span>
-
-        <span className="hidden text-[10px] uppercase tracking-[0.16em] tabular-nums text-[#737373] transition-colors group-hover:text-[#D4D4D4] md:block">
-          {compactPeriod || ""}
-        </span>
-      </button>
-
-      {/* Active resting panel content — gently fades when lifted forward so no double text shows */}
-      <div
-        ref={scrollAreaRef}
-        data-testid={`experience-panel-scroll-${index}`}
-        className={`relative z-10 flex h-full w-full flex-col justify-between overflow-hidden p-4 pb-11 transition-[opacity,transform] duration-250 ease-[cubic-bezier(0.22,1,0.36,1)] sm:p-6 sm:pb-12 md:p-8 md:pb-12 lg:p-11 lg:pb-14 ${
-          isActive
-            ? isSelected
-              ? "translate-y-0 opacity-0"
-              : "translate-y-0 opacity-100 delay-150"
-            : "pointer-events-none translate-y-4 opacity-0 delay-0"
-        }`}
-      >
-        {/* Top metadata row with dynamic optional logo slot */}
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/[0.12] pb-3 sm:gap-3 md:gap-4 md:pb-5">
-          <div className="flex min-w-0 items-center gap-2.5 md:gap-3.5">
-            {hasLogo && (
-              <div className="flex min-h-[30px] shrink-0 items-center justify-center rounded-md border border-white/[0.14] bg-white/[0.04] px-2 py-1 md:min-h-[38px] md:px-3 md:py-1.5">
-                <img
-                  src={item.logo}
-                  alt={item.logoAlt || `Logo de ${item.company}`}
-                  loading="lazy"
-                  decoding="async"
-                  className={`block h-4 w-auto max-w-[84px] object-contain md:h-6 md:max-w-[116px] ${
-                    item.logoInvert ? "invert brightness-110" : ""
-                  }`}
-                />
-              </div>
-            )}
-
-            <div className="flex min-w-0 items-baseline gap-2 md:gap-3">
-              <span className="font-display text-lg font-light leading-none lining-nums tabular-nums text-[#FAFAFA] md:text-2xl">
-                {item.index}
-              </span>
-              <span className="truncate text-[10px] font-medium uppercase tracking-[0.14em] text-[#D4D4D4] md:text-[12px] md:tracking-[0.2em]">
-                {item.company}
-              </span>
-            </div>
+      {/* Left diamond node column centered dead-on the vertical spine */}
+      {showSpineNode && (
+        <div className="relative flex w-7 shrink-0 justify-center md:w-8">
+          <div className="pt-[1.125rem] md:pt-[1.875rem]">
+            <button
+              ref={(el) => registerMarker?.(index, el)}
+              type="button"
+              data-testid={`timeline-node-${index}`}
+              aria-current={isActive ? "step" : undefined}
+              aria-label={`Destacar experiência ${item.index}: ${item.company} — ${item.role}`}
+              onClick={() => onFocusNode(index)}
+              className="relative flex h-11 w-11 shrink-0 items-center justify-center rounded-none focus-visible:outline-1 focus-visible:outline-offset-[-4px] focus-visible:outline-[#FAFAFA]"
+            >
+              {/* Crisp double-frame outer rotated diamond for the active chapter */}
+              <span
+                aria-hidden="true"
+                className={`absolute h-[18px] w-[18px] rotate-45 border transition-[transform,opacity,border-color] duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] motion-reduce:transition-none ${
+                  isActive
+                    ? "scale-100 border-[#FAFAFA]/80 opacity-100"
+                    : "scale-50 border-white/30 opacity-0 group-hover:scale-90 group-hover:opacity-60"
+                }`}
+              />
+              {/* Core geometric diamond pin */}
+              <span
+                aria-hidden="true"
+                className={`relative block h-2.5 w-2.5 rotate-45 border transition-[transform,background-color,border-color] duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] motion-reduce:transition-none ${
+                  isActive
+                    ? "scale-100 border-[#FAFAFA] bg-[#FAFAFA]"
+                    : isPassed
+                      ? "scale-90 border-[#FAFAFA] bg-[#FAFAFA]"
+                      : "scale-90 border-white/45 bg-[#050505] group-hover:border-[#FAFAFA]"
+                }`}
+              />
+            </button>
           </div>
-
-          <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[9.5px] uppercase tracking-[0.12em] tabular-nums text-[#A3A3A3] md:gap-x-3 md:gap-y-1 md:text-[11px] md:tracking-[0.16em]">
-            {period && <span>{period}</span>}
-            {period && item.location && <span aria-hidden="true">·</span>}
-            {item.location && <span>{item.location}</span>}
-          </div>
-        </div>
-
-        {/* Primary editorial narrative */}
-        <div className="mt-auto pt-4 md:pt-8">
-          <h3 className="font-display text-[clamp(1.35rem,5vw,1.9rem)] font-normal leading-[1.06] tracking-[-0.015em] text-[#FAFAFA] md:text-[clamp(2rem,3.4vw,3.15rem)] md:leading-[1.04]">
-            {item.role}
-          </h3>
-
-          {item.description && (
-            <p className="mt-2.5 max-w-2xl text-[12.5px] leading-[1.6] text-[#D4D4D4] sm:text-[13.5px] md:mt-4 md:text-[14px] md:leading-[1.7] lg:text-[15px]">
-              {item.description}
-            </p>
-          )}
-
-          {(responsibilities.length > 0 || activities.length > 0) && (
-            <div className="mt-4 grid grid-cols-1 gap-4 border-t border-white/[0.1] pt-3.5 md:mt-6 md:gap-6 md:pt-5 lg:grid-cols-2">
-              {responsibilities.length > 0 && (
-                <div>
-                  <h4 className="mb-1.5 text-[9.5px] font-medium uppercase tracking-[0.18em] text-[#8A8A8A] md:mb-2.5 md:text-[10px] md:tracking-[0.22em]">
-                    Responsabilidades
-                  </h4>
-                  <ul className="space-y-1 text-[12px] leading-[1.5] text-[#D4D4D4] md:space-y-1.5 md:text-[13px] md:leading-[1.55]">
-                    {responsibilities.map((entry, rIdx) => (
-                      <li key={rIdx} className="flex items-start gap-2 md:gap-2.5">
-                        <span
-                          aria-hidden="true"
-                          className="mt-[7px] h-1 w-1 shrink-0 rounded-full bg-[#FAFAFA]/60 md:mt-2"
-                        />
-                        <span>{entry}</span>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              )}
-
-              {activities.length > 0 && (
-                <div>
-                  <h4 className="mb-1.5 text-[9.5px] font-medium uppercase tracking-[0.18em] text-[#8A8A8A] md:mb-2.5 md:text-[10px] md:tracking-[0.22em]">
-                    Atividades
-                  </h4>
-                  <ul className="space-y-1 text-[12px] leading-[1.5] text-[#D4D4D4] md:space-y-1.5 md:text-[13px] md:leading-[1.55]">
-                    {activities.map((entry, aIdx) => (
-                      <li key={aIdx} className="flex items-start gap-2 md:gap-2.5">
-                        <span
-                          aria-hidden="true"
-                          className="mt-[7px] h-1 w-1 shrink-0 rounded-full bg-[#FAFAFA]/45 md:mt-2"
-                        />
-                        <span>{entry}</span>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              )}
-            </div>
-          )}
-        </div>
-      </div>
-
-      {/* Bottom-edge subtle cue inviting the user to pop the card forward */}
-      {isActive && !isSelected && (
-        <div
-          className={`pointer-events-none absolute inset-x-0 bottom-0 z-20 flex items-center justify-between px-4 py-2.5 transition-opacity duration-300 sm:px-6 md:px-8 md:py-3 lg:px-11 ${
-            hasOverflow
-              ? "bg-gradient-to-t from-[#0B0B0E] via-[#0B0B0E]/88 to-transparent opacity-100"
-              : "opacity-0 group-hover:opacity-100"
-          }`}
-        >
-          <span className="text-[9px] uppercase tracking-[0.14em] text-[#8A8A8A] md:text-[10px] md:tracking-[0.2em]">
-            {hasOverflow ? (
-              <>
-                <span className="md:hidden">Toque para destacar e ler</span>
-                <span className="hidden md:inline">
-                  Clique para destacar e rolar
-                </span>
-              </>
-            ) : (
-              <>
-                <span className="md:hidden">Toque para destacar</span>
-                <span className="hidden md:inline">
-                  Clique para destacar
-                </span>
-              </>
-            )}
-          </span>
         </div>
       )}
+
+      {/* Open editorial monograph row separated by a single top hairline */}
+      <div
+        className={`min-w-0 flex-1 border-t py-8 transition-colors duration-300 md:py-11 ${
+          isActive
+            ? "border-white/[0.28]"
+            : "border-white/[0.12] group-hover:border-white/[0.2]"
+        }`}
+      >
+        {/* Top unboxed metadata row + optional dynamic logo */}
+        <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2.5">
+          <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[11px] uppercase tracking-[0.16em] tabular-nums md:text-[11.5px]">
+            <span
+              className={`font-medium transition-colors duration-300 ${
+                isActive ? "text-[#FAFAFA]" : "text-[#A3A3A3]"
+              }`}
+            >
+              {item.index}
+            </span>
+
+            {period && (
+              <>
+                <span aria-hidden="true" className="text-white/25">
+                  ·
+                </span>
+                <span
+                  className={`transition-colors duration-300 ${
+                    isActive ? "text-[#E5E5E5]" : "text-[#9A9A9A]"
+                  }`}
+                >
+                  {period}
+                </span>
+              </>
+            )}
+
+            {item.location && (
+              <>
+                <span aria-hidden="true" className="text-white/25">
+                  ·
+                </span>
+                <span className="text-[#949494]">{item.location}</span>
+              </>
+            )}
+          </div>
+
+          {hasLogo && (
+            <div
+              className={`flex shrink-0 items-center justify-center border border-white/[0.14] bg-white/[0.03] px-2.5 py-1.5 transition-opacity duration-300 ${
+                isActive ? "opacity-100" : "opacity-75 group-hover:opacity-100"
+              }`}
+            >
+              <img
+                src={item.logo}
+                alt={item.logoAlt || `Logo de ${item.company}`}
+                loading="lazy"
+                decoding="async"
+                referrerPolicy="no-referrer"
+                className={`block h-4 w-auto max-w-[96px] object-contain md:h-5 md:max-w-[112px] ${
+                  item.logoInvert ? "invert brightness-110" : ""
+                }`}
+              />
+            </div>
+          )}
+        </div>
+
+        {/* Company + oversized editorial role headline */}
+        <div className="mt-5 md:mt-6">
+          <p
+            className={`text-[12px] font-medium uppercase tracking-[0.18em] transition-colors duration-300 md:text-[12.5px] ${
+              isActive
+                ? "text-[#D4D4D4]"
+                : "text-[#9A9A9A] group-hover:text-[#D4D4D4]"
+            }`}
+          >
+            {item.company}
+          </p>
+
+          <h3
+            className={`mt-2 max-w-3xl font-display text-[clamp(1.85rem,5.2vw,2.6rem)] font-normal leading-[1.06] tracking-[-0.015em] transition-[color,transform] duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] motion-reduce:transition-none md:text-[clamp(2.25rem,3.3vw,3.05rem)] md:leading-[1.03] ${
+              isActive
+                ? "translate-x-0 text-[#FAFAFA] md:translate-x-1"
+                : "text-[#D4D4D4] group-hover:text-[#FAFAFA] md:group-hover:translate-x-1"
+            }`}
+          >
+            {item.role}
+          </h3>
+        </div>
+
+        {/* Editorial summary */}
+        {item.description && (
+          <p
+            className={`mt-4 max-w-[62ch] text-[14.5px] leading-[1.72] transition-colors duration-300 md:mt-5 md:text-[15.5px] ${
+              isActive
+                ? "text-[#D4D4D4]"
+                : "text-[#A3A3A3] group-hover:text-[#CCCCCC]"
+            }`}
+          >
+            {item.description}
+          </p>
+        )}
+
+        {/* Inline expand trigger & smooth monograph drawer */}
+        {hasDetails && (
+          <div className="mt-6 md:mt-7">
+            <button
+              type="button"
+              data-testid={`experience-toggle-${index}`}
+              aria-expanded={isExpanded}
+              aria-controls={detailsId}
+              onClick={() => onToggleExpand(index)}
+              className="group/btn inline-flex min-h-[44px] items-center gap-2.5 whitespace-nowrap py-2 pr-3 text-[11.5px] font-medium uppercase tracking-[0.18em] text-[#D4D4D4] transition-colors duration-200 hover:text-[#FAFAFA] focus-visible:outline-1 focus-visible:outline-offset-4 focus-visible:outline-[#FAFAFA] sm:min-h-[38px]"
+            >
+              <span className="editorial-link">
+                {isExpanded ? "Ocultar detalhes" : "Ver atribuições"}
+              </span>
+              <Plus
+                aria-hidden="true"
+                strokeWidth={1.5}
+                className={`h-3.5 w-3.5 shrink-0 transition-transform duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] motion-reduce:transition-none ${
+                  isExpanded
+                    ? "rotate-45 text-[#FAFAFA]"
+                    : "rotate-0 text-[#A3A3A3] group-hover/btn:text-[#FAFAFA]"
+                }`}
+              />
+            </button>
+
+            <div
+              id={detailsId}
+              role="region"
+              aria-label={`Detalhes de ${item.company}`}
+              className={`grid transition-[grid-template-rows,opacity] duration-500 ease-[cubic-bezier(0.16,1,0.3,1)] motion-reduce:transition-none ${
+                isExpanded
+                  ? "grid-rows-[1fr] opacity-100"
+                  : "grid-rows-[0fr] opacity-0"
+              }`}
+            >
+              <div className="overflow-hidden">
+                <div className="mt-4 grid grid-cols-1 gap-8 border-t border-white/[0.1] pt-6 md:grid-cols-2 md:gap-12 md:pt-7">
+                  {responsibilities.length > 0 && (
+                    <div>
+                      <h4 className="mb-4 text-[11px] font-medium uppercase tracking-[0.2em] text-[#9A9A9A]">
+                        Responsabilidades
+                      </h4>
+                      <ol className="space-y-3 text-[13.5px] leading-[1.65] text-[#D4D4D4] md:text-[14px]">
+                        {responsibilities.map((entry, rIdx) => (
+                          <li
+                            key={rIdx}
+                            className="flex items-baseline gap-3.5"
+                          >
+                            <span
+                              aria-hidden="true"
+                              className="w-5 shrink-0 text-[11px] tabular-nums tracking-[0.08em] text-[#8A8A8A]"
+                            >
+                              {String(rIdx + 1).padStart(2, "0")}
+                            </span>
+                            <span className="min-w-0 flex-1">{entry}</span>
+                          </li>
+                        ))}
+                      </ol>
+                    </div>
+                  )}
+
+                  {activities.length > 0 && (
+                    <div>
+                      <h4 className="mb-4 text-[11px] font-medium uppercase tracking-[0.2em] text-[#9A9A9A]">
+                        Atividades
+                      </h4>
+                      <ol className="space-y-3 text-[13.5px] leading-[1.65] text-[#D4D4D4] md:text-[14px]">
+                        {activities.map((entry, aIdx) => (
+                          <li
+                            key={aIdx}
+                            className="flex items-baseline gap-3.5"
+                          >
+                            <span
+                              aria-hidden="true"
+                              className="w-5 shrink-0 text-[11px] tabular-nums tracking-[0.08em] text-[#8A8A8A]"
+                            >
+                              {String(aIdx + 1).padStart(2, "0")}
+                            </span>
+                            <span className="min-w-0 flex-1">{entry}</span>
+                          </li>
+                        ))}
+                      </ol>
+                    </div>
+                  )}
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
+      </div>
     </article>
   );
 }

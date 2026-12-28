@@ -11,7 +11,9 @@ import {
   computeTimelineFillFromProgress,
   computeTimelineFillPercent,
   computeTimelineTrackInsetPercent,
+  computeVerticalActiveIndex,
   extractPeriodHeadline,
+  extractTimelineAnchorYear,
   formatExperiencePeriod,
   getNextExperienceIndex,
   hasSafeExperienceImage,
@@ -154,3 +156,35 @@ test("keyboard navigation clamps cleanly within bounds", () => {
   assert.equal(getNextExperienceIndex(1, 3, "next"), 2);
   assert.equal(getNextExperienceIndex(2, 3, "next"), 2);
 });
+
+test("extractTimelineAnchorYear returns crisp rolling year and qualifier pairs", () => {
+  assert.deepEqual(extractTimelineAnchorYear("Jan 2022", "Dez 2022"), {
+    year: "2022",
+    qualifier: "",
+  });
+  assert.deepEqual(extractTimelineAnchorYear("Mar 2023", "Jun 2024"), {
+    year: "2023",
+    qualifier: "— 2024",
+  });
+  assert.deepEqual(extractTimelineAnchorYear("Jan 2025", undefined, true), {
+    year: "2025",
+    qualifier: "Atual",
+  });
+  assert.deepEqual(extractTimelineAnchorYear("", undefined, true), {
+    year: "Atual",
+    qualifier: "",
+  });
+});
+
+test("computeVerticalActiveIndex tracks reading focus against measured marker centers", () => {
+  assert.equal(computeVerticalActiveIndex([], 100), -1);
+  assert.equal(computeVerticalActiveIndex([40], 100), 0);
+
+  const centers = [50, 320, 610, 900];
+  assert.equal(computeVerticalActiveIndex(centers, 0), 0);
+  assert.equal(computeVerticalActiveIndex(centers, 200), 0);
+  assert.equal(computeVerticalActiveIndex(centers, 300), 1);
+  assert.equal(computeVerticalActiveIndex(centers, 600), 2);
+  assert.equal(computeVerticalActiveIndex(centers, 950), 3);
+});
+
