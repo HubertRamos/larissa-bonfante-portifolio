@@ -1,5 +1,6 @@
 import { projectsList } from "./projects";
 import { educationList, type EducationItem } from "./education";
+import { experienceList, type ExperienceItem } from "./experience";
 
 export type ProjectCategory =
   | "Todos"
@@ -171,6 +172,11 @@ export interface PortfolioContent {
     evaluatorTriggerLabel: string;
     items: PortfolioProject[];
   };
+  experience: {
+    heading: string;
+    subtitle: string;
+    items: ExperienceItem[];
+  };
   education: {
     heading: string;
     subtitle: string;
@@ -209,6 +215,7 @@ export const portfolioData: PortfolioContent = {
     { label: "Início", href: "#inicio" },
     { label: "Sobre", href: "#sobre" },
     { label: "Projetos", href: "#projetos" },
+    { label: "Experiência", href: "#experiencia" },
     { label: "Contato", href: "#contato" },
   ],
   headerActionLabel: "Falar comigo",
@@ -252,6 +259,12 @@ export const portfolioData: PortfolioContent = {
     ],
     evaluatorTriggerLabel: "Classificar brief",
     items: projectsList,
+  },
+  experience: {
+    heading: "Experiência Profissional",
+    subtitle:
+      "Atuação, responsabilidades e projetos que marcaram cada etapa da trajetória.",
+    items: experienceList,
   },
   education: {
     heading: "Formação e Certificações",

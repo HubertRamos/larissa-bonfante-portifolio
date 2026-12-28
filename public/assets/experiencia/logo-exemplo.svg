@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="120" height="40" viewBox="0 0 120 40" fill="none">
+  <rect x="1.5" y="1.5" width="37" height="37" stroke="#FAFAFA" stroke-width="1.5"/>
+  <path d="M12 28L20 12L28 28" stroke="#FAFAFA" stroke-width="1.5" stroke-linejoin="miter"/>
+  <line x1="15.5" y1="22.5" x2="24.5" y2="22.5" stroke="#FAFAFA" stroke-width="1.5"/>
+  <text x="48" y="25" fill="#FAFAFA" font-family="Georgia, serif" font-size="14" letter-spacing="3">EX.</text>
+</svg>

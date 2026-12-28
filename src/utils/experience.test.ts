@@ -1,0 +1,135 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { experienceList } from "../data/experience/index.ts";
+import {
+  buildExperienceItems,
+  computeActiveExperienceFromProgress,
+  computeExperienceRunwayVh,
+  computeExperienceScrollProgressForIndex,
+  computePanelFlexWeight,
+  computeTimelineFillFromProgress,
+  computeTimelineFillPercent,
+  computeTimelineTrackInsetPercent,
+  extractPeriodHeadline,
+  formatExperiencePeriod,
+  getNextExperienceIndex,
+  hasSafeExperienceImage,
+} from "./experience.ts";
+
+test("experience registry exposes valid example records with auto-generated indices", () => {
+  assert.equal(Array.isArray(experienceList), true);
+  assert.ok(experienceList.length >= 2);
+  experienceList.forEach((item, idx) => {
+    assert.equal(item.index, String(idx + 1).padStart(2, "0"));
+    assert.ok(item.id.length > 0);
+    assert.ok(item.company.includes("Exemplo"));
+    assert.ok(item.role.length > 0);
+    assert.ok(item.startDate.length > 0);
+  });
+});
+
+test("formatExperiencePeriod and extractPeriodHeadline format all date combinations safely", () => {
+  assert.equal(formatExperiencePeriod("Mar 2023", "Dez 2024"), "Mar 2023 — Dez 2024");
+  assert.equal(formatExperiencePeriod("Jan 2024", undefined, true), "Jan 2024 — Atual");
+  assert.equal(formatExperiencePeriod("2024", "2024"), "2024");
+  assert.equal(formatExperiencePeriod(""), "");
+  assert.equal(formatExperiencePeriod("", undefined, true), "Atual");
+
+  assert.equal(extractPeriodHeadline("Mar 2023", "Dez 2024"), "2023–2024");
+  assert.equal(extractPeriodHeadline("Jan 2024", undefined, true), "2024–Atual");
+  assert.equal(extractPeriodHeadline("Fev 2024", "Out 2024"), "2024");
+});
+
+test("hasSafeExperienceImage accepts only relative paths or http(s) URLs", () => {
+  assert.equal(hasSafeExperienceImage("/assets/exp/01.jpg"), true);
+  assert.equal(hasSafeExperienceImage("https://example.com/photo.jpg"), true);
+  assert.equal(hasSafeExperienceImage("http://example.com/photo.jpg"), true);
+  assert.equal(hasSafeExperienceImage("javascript:alert(1)"), false);
+  assert.equal(hasSafeExperienceImage("data:image/svg+xml,<svg/>"), false);
+  assert.equal(hasSafeExperienceImage("   "), false);
+});
+
+test("buildExperienceItems indexes dynamically and strips blank optional fields", () => {
+  const built = buildExperienceItems([
+    {
+      id: "a",
+      company: "  Ateliê A  ",
+      role: " Designer ",
+      startDate: "2022",
+      description: "   ",
+      responsibilities: ["  Pesquisa ", ""],
+      activities: [],
+    },
+    {
+      id: "b",
+      company: "Estúdio B",
+      role: "Assistente",
+      startDate: "2023",
+      current: true,
+    },
+  ]);
+
+  assert.equal(built.length, 2);
+  assert.equal(built[0].index, "01");
+  assert.equal(built[0].company, "Ateliê A");
+  assert.equal(built[0].description, undefined);
+  assert.deepEqual(built[0].responsibilities, ["Pesquisa"]);
+  assert.equal(built[0].activities, undefined);
+  assert.equal(built[1].index, "02");
+});
+
+test("scroll runway height scales proportionally and disables lock for 0 or 1 item", () => {
+  assert.equal(computeExperienceRunwayVh(0), 0);
+  assert.equal(computeExperienceRunwayVh(1), 0);
+  assert.equal(computeExperienceRunwayVh(2), 172);
+  assert.equal(computeExperienceRunwayVh(4), 316);
+  assert.ok(computeExperienceRunwayVh(12) <= 620);
+});
+
+test("scroll progress maps symmetrically forward and backward across counts", () => {
+  assert.equal(computeActiveExperienceFromProgress(0, 0), -1);
+  assert.equal(computeActiveExperienceFromProgress(0.5, 1), 0);
+  assert.equal(computeActiveExperienceFromProgress(NaN, 3), 0);
+  assert.equal(computeActiveExperienceFromProgress(-0.5, 3), 0);
+  assert.equal(computeActiveExperienceFromProgress(0, 3), 0);
+  assert.equal(computeActiveExperienceFromProgress(0.24, 3), 0);
+  assert.equal(computeActiveExperienceFromProgress(0.5, 3), 1);
+  assert.equal(computeActiveExperienceFromProgress(0.76, 3), 2);
+  assert.equal(computeActiveExperienceFromProgress(1.4, 3), 2);
+
+  for (const count of [2, 3, 4, 5]) {
+    for (let i = 0; i < count; i += 1) {
+      const stop = computeExperienceScrollProgressForIndex(i, count);
+      assert.equal(computeActiveExperienceFromProgress(stop, count), i);
+    }
+  }
+});
+
+test("timeline track inset and progressive fill align exactly to first and last markers", () => {
+  assert.equal(computeTimelineTrackInsetPercent(1), 50);
+  assert.equal(computeTimelineTrackInsetPercent(2), 25);
+  assert.equal(computeTimelineTrackInsetPercent(4), 12.5);
+
+  assert.equal(computeTimelineFillPercent(0, 4), 0);
+  assert.equal(Math.round(computeTimelineFillPercent(1, 4)), 33);
+  assert.equal(Math.round(computeTimelineFillPercent(2, 4)), 67);
+  assert.equal(computeTimelineFillPercent(3, 4), 100);
+
+  assert.equal(computeTimelineFillFromProgress(0, 4), 0);
+  assert.equal(computeTimelineFillFromProgress(0.5, 4), 0.5);
+  assert.equal(computeTimelineFillFromProgress(1.2, 4), 1);
+  assert.equal(computeTimelineFillFromProgress(0, 0), 0);
+});
+
+test("panel flex weights expand active panel clearly while keeping inactive strips visible", () => {
+  assert.equal(computePanelFlexWeight(0, 0, 1), 1);
+  assert.ok(computePanelFlexWeight(1, 1, 3) > computePanelFlexWeight(0, 1, 3) * 4);
+  assert.ok(computePanelFlexWeight(0, 1, 4) > 0.5);
+});
+
+test("keyboard navigation clamps cleanly within bounds", () => {
+  assert.equal(getNextExperienceIndex(0, 0, "next"), -1);
+  assert.equal(getNextExperienceIndex(0, 3, "prev"), 0);
+  assert.equal(getNextExperienceIndex(1, 3, "next"), 2);
+  assert.equal(getNextExperienceIndex(2, 3, "next"), 2);
+});
