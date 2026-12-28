@@ -5,6 +5,8 @@ import {
   useRef,
   useState,
 } from "react";
+import { createPortal } from "react-dom";
+import { X } from "lucide-react";
 import { gsap } from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
 import { portfolioData } from "../data/portfolioData";
@@ -13,8 +15,12 @@ import {
   computeActiveExperienceFromProgress,
   computeExperienceRunwayVh,
   computeExperienceScrollProgressForIndex,
+  computeMobileVisiblePanelRange,
   computeTimelineFillFromProgress,
+  formatExperiencePeriod,
   getNextExperienceIndex,
+  getPanelHighlightLists,
+  hasSafeExperienceImage,
 } from "../utils/experience";
 import { AnimatedContent } from "./AnimatedContent";
 import { ExperienceTimeline } from "./ExperienceTimeline";
@@ -36,42 +42,170 @@ export function ExperienceSection({ items: itemsProp }: ExperienceSectionProps) 
 
   const [activeIndex, setActiveIndex] = useState(0);
   const [selectedIndex, setSelectedIndex] = useState<number | null>(null);
+  const [renderedSelectedIndex, setRenderedSelectedIndex] = useState<number | null>(null);
+
   const runwayRef = useRef<HTMLDivElement>(null);
   const fillBarRef = useRef<HTMLDivElement>(null);
+  const panelMapRef = useRef<Map<number, HTMLElement>>(new Map());
+  const floatingCardRef = useRef<HTMLDivElement>(null);
+  const scrimRef = useRef<HTMLDivElement>(null);
+  const closeBtnRef = useRef<HTMLButtonElement>(null);
+  const liftTlRef = useRef<gsap.core.Timeline | null>(null);
+  const bodyOverflowRef = useRef<string>("");
+
   const activeIndexRef = useRef(0);
   const touchStartRef = useRef<{ x: number; y: number } | null>(null);
 
   const runwayVh = computeExperienceRunwayVh(count);
   const hasScrollDrive = count > 1 && runwayVh > 0;
+  const mobileVisibleRange = computeMobileVisiblePanelRange(activeIndex, count, 2);
 
-  // Release reading selection whenever the active experience changes
-  useEffect(() => {
+  const registerPanel = useCallback((index: number, el: HTMLElement | null) => {
+    if (el) {
+      panelMapRef.current.set(index, el);
+    } else {
+      panelMapRef.current.delete(index);
+    }
+  }, []);
+
+  const closeFloatingCard = useCallback(() => {
     setSelectedIndex(null);
+  }, []);
+
+  // Immediately clear lifted card if active experience changes
+  useEffect(() => {
+    liftTlRef.current?.kill();
+    liftTlRef.current = null;
+    setSelectedIndex(null);
+    setRenderedSelectedIndex(null);
   }, [activeIndex]);
 
-  // Allow exiting card reading mode via Escape key or clicking outside the selected card
+  // Mount portal card immediately when opening
+  useEffect(() => {
+    if (selectedIndex !== null) {
+      setRenderedSelectedIndex(selectedIndex);
+    }
+  }, [selectedIndex]);
+
+  // Lock page scroll only while the card is lifted forward so touch scrolling stays inside the card
+  useEffect(() => {
+    if (renderedSelectedIndex === null || typeof document === "undefined") {
+      return undefined;
+    }
+
+    bodyOverflowRef.current = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+
+    return () => {
+      document.body.style.overflow = bodyOverflowRef.current;
+    };
+  }, [renderedSelectedIndex]);
+
+  // Clean uniform-scale pop-out animation (zero text stretching, zero overlap bugs over the timeline)
+  useLayoutEffect(() => {
+    if (renderedSelectedIndex === null || typeof window === "undefined") {
+      return undefined;
+    }
+
+    const cardEl = floatingCardRef.current;
+    const scrimEl = scrimRef.current;
+    if (!cardEl) return undefined;
+
+    liftTlRef.current?.kill();
+    liftTlRef.current = null;
+
+    const prefersReduced = window.matchMedia?.(
+      "(prefers-reduced-motion: reduce)"
+    ).matches;
+
+    if (selectedIndex !== null) {
+      if (prefersReduced) {
+        gsap.set(cardEl, { opacity: 1, y: 0, scale: 1 });
+        if (scrimEl) gsap.set(scrimEl, { opacity: 1 });
+        closeBtnRef.current?.focus({ preventScroll: true });
+        return undefined;
+      }
+
+      const tl = gsap.timeline({
+        onComplete: () => {
+          closeBtnRef.current?.focus({ preventScroll: true });
+        },
+      });
+      liftTlRef.current = tl;
+
+      gsap.set(cardEl, {
+        transformOrigin: "center center",
+        opacity: 0,
+        y: 18,
+        scale: 0.93,
+      });
+      if (scrimEl) {
+        gsap.set(scrimEl, { opacity: 0 });
+        tl.to(scrimEl, { opacity: 1, duration: 0.26, ease: "power2.out" }, 0);
+      }
+      tl.to(
+        cardEl,
+        {
+          opacity: 1,
+          y: 0,
+          scale: 1,
+          duration: 0.36,
+          ease: "power3.out",
+        },
+        0.02
+      );
+      return undefined;
+    }
+
+    // Smooth reverse settle
+    const triggerToFocus = panelMapRef.current.get(renderedSelectedIndex) ?? null;
+
+    if (prefersReduced) {
+      setRenderedSelectedIndex(null);
+      requestAnimationFrame(() => triggerToFocus?.focus({ preventScroll: true }));
+      return undefined;
+    }
+
+    const tl = gsap.timeline({
+      onComplete: () => {
+        setRenderedSelectedIndex(null);
+        requestAnimationFrame(() => triggerToFocus?.focus({ preventScroll: true }));
+      },
+    });
+    liftTlRef.current = tl;
+
+    if (scrimEl) {
+      tl.to(scrimEl, { opacity: 0, duration: 0.22, ease: "power2.in" }, 0.02);
+    }
+    tl.to(
+      cardEl,
+      {
+        opacity: 0,
+        y: 12,
+        scale: 0.94,
+        duration: 0.24,
+        ease: "power2.in",
+      },
+      0
+    );
+
+    return undefined;
+  }, [renderedSelectedIndex, selectedIndex]);
+
+  // Escape key closes the lifted card
   useEffect(() => {
     if (selectedIndex === null || typeof window === "undefined") return undefined;
 
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
-        setSelectedIndex(null);
+        event.preventDefault();
+        closeFloatingCard();
       }
     };
 
-    const onPointerDown = (event: PointerEvent) => {
-      const target = event.target as Element | null;
-      if (target && target.closest("[data-experience-selected='true']")) return;
-      setSelectedIndex(null);
-    };
-
     window.addEventListener("keydown", onKeyDown);
-    document.addEventListener("pointerdown", onPointerDown);
-    return () => {
-      window.removeEventListener("keydown", onKeyDown);
-      document.removeEventListener("pointerdown", onPointerDown);
-    };
-  }, [selectedIndex]);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [closeFloatingCard, selectedIndex]);
 
   // Keep active index bounded whenever experience count changes
   useEffect(() => {
@@ -79,6 +213,7 @@ export function ExperienceSection({ items: itemsProp }: ExperienceSectionProps) 
       activeIndexRef.current = 0;
       setActiveIndex(0);
       setSelectedIndex(null);
+      setRenderedSelectedIndex(null);
       return;
     }
     if (activeIndexRef.current >= count) {
@@ -121,7 +256,6 @@ export function ExperienceSection({ items: itemsProp }: ExperienceSectionProps) 
       });
     }, runwayRef);
 
-    // Ensure initial bar matches current scroll position immediately
     if (prefersReduced && fillBarRef.current) {
       const rect = runwayEl.getBoundingClientRect();
       const span = Math.max(1, rect.height - window.innerHeight);
@@ -134,7 +268,12 @@ export function ExperienceSection({ items: itemsProp }: ExperienceSectionProps) 
     };
   }, [count, hasScrollDrive]);
 
-  // Synchronize direct clicks/taps/keys back to the exact scroll-runway stop
+  useEffect(() => {
+    return () => {
+      liftTlRef.current?.kill();
+    };
+  }, []);
+
   const selectExperience = useCallback(
     (index: number) => {
       if (count <= 0) return;
@@ -176,23 +315,23 @@ export function ExperienceSection({ items: itemsProp }: ExperienceSectionProps) 
     [count, hasScrollDrive]
   );
 
-  // Subtle horizontal swipe support that never interferes with vertical scrolling or reading mode
+  // Horizontal swipe support when the lifted card is closed
   const handleTouchStart = useCallback(
     (event: React.TouchEvent<HTMLDivElement>) => {
-      if (!hasScrollDrive || selectedIndex !== null || event.touches.length !== 1) return;
+      if (!hasScrollDrive || renderedSelectedIndex !== null || event.touches.length !== 1) return;
       touchStartRef.current = {
         x: event.touches[0].clientX,
         y: event.touches[0].clientY,
       };
     },
-    [hasScrollDrive, selectedIndex]
+    [hasScrollDrive, renderedSelectedIndex]
   );
 
   const handleTouchEnd = useCallback(
     (event: React.TouchEvent<HTMLDivElement>) => {
       const start = touchStartRef.current;
       touchStartRef.current = null;
-      if (!start || !hasScrollDrive || selectedIndex !== null || event.changedTouches.length !== 1) return;
+      if (!start || !hasScrollDrive || renderedSelectedIndex !== null || event.changedTouches.length !== 1) return;
 
       const dx = event.changedTouches[0].clientX - start.x;
       const dy = event.changedTouches[0].clientY - start.y;
@@ -208,21 +347,16 @@ export function ExperienceSection({ items: itemsProp }: ExperienceSectionProps) 
         }
       }
     },
-    [count, hasScrollDrive, selectedIndex, selectExperience]
+    [count, hasScrollDrive, renderedSelectedIndex, selectExperience]
   );
 
   const handleToggleSelect = useCallback((index: number) => {
     setSelectedIndex((prev) => (prev === index ? null : index));
   }, []);
 
-  const handleClearSelect = useCallback(() => {
-    setSelectedIndex(null);
-  }, []);
-
-  // Keyboard Left/Right navigation strictly when focused inside the experience stage
   const handleKeyDown = useCallback(
     (event: React.KeyboardEvent<HTMLDivElement>) => {
-      if (!hasScrollDrive) return;
+      if (!hasScrollDrive || selectedIndex !== null) return;
       if (event.key === "ArrowRight") {
         event.preventDefault();
         selectExperience(
@@ -235,8 +369,26 @@ export function ExperienceSection({ items: itemsProp }: ExperienceSectionProps) 
         );
       }
     },
-    [count, hasScrollDrive, selectExperience]
+    [count, hasScrollDrive, selectedIndex, selectExperience]
   );
+
+  const floatingItem =
+    renderedSelectedIndex !== null && items[renderedSelectedIndex]
+      ? items[renderedSelectedIndex]
+      : null;
+  const floatingPeriod = floatingItem
+    ? formatExperiencePeriod(
+        floatingItem.startDate,
+        floatingItem.endDate,
+        floatingItem.current
+      )
+    : "";
+  const floatingHighlights = floatingItem
+    ? getPanelHighlightLists(floatingItem)
+    : { responsibilities: [], activities: [] };
+  const floatingHasLogo = floatingItem
+    ? hasSafeExperienceImage(floatingItem.logo)
+    : false;
 
   return (
     <section
@@ -267,7 +419,7 @@ export function ExperienceSection({ items: itemsProp }: ExperienceSectionProps) 
         </AnimatedContent>
       </div>
 
-      {/* Empty state — zero fabricated companies, roles, dates, or images */}
+      {/* Empty state */}
       {count === 0 ? (
         <div className="mx-auto w-full max-w-[1360px] px-6 pb-24 md:px-12 md:pb-32">
           <div className="border-t border-b border-white/[0.12] py-16 md:py-20">
@@ -292,7 +444,6 @@ export function ExperienceSection({ items: itemsProp }: ExperienceSectionProps) 
           </div>
         </div>
       ) : (
-        /* Scroll-driven sticky runway strictly wrapping timeline + expanding panels */
         <div
           ref={runwayRef}
           data-testid="experience-runway"
@@ -306,12 +457,12 @@ export function ExperienceSection({ items: itemsProp }: ExperienceSectionProps) 
             onTouchEnd={handleTouchEnd}
             className={`${
               hasScrollDrive
-                ? "sticky top-0 flex min-h-screen flex-col justify-start md:justify-center"
+                ? "sticky top-0 flex min-h-screen flex-col justify-center"
                 : "flex flex-col justify-center pb-24 md:pb-32"
-            } mx-auto w-full max-w-[1360px] px-6 pt-20 pb-10 md:px-12 md:py-14`}
+            } mx-auto w-full max-w-[1360px] px-4 pt-[72px] pb-6 sm:px-6 md:px-12 md:py-14`}
           >
             {/* Horizontal timeline strictly ABOVE the panels */}
-            <div className="mb-6 md:mb-9">
+            <div className="mb-4 sm:mb-6 md:mb-9">
               <ExperienceTimeline
                 items={items}
                 activeIndex={activeIndex}
@@ -321,11 +472,11 @@ export function ExperienceSection({ items: itemsProp }: ExperienceSectionProps) 
               />
             </div>
 
-            {/* Expanding horizontal panels (desktop) / editorial accordion (mobile) */}
+            {/* Resting horizontal panels row — completely frozen when a card pops forward */}
             <div
               role="region"
               aria-label="Painéis de experiência profissional"
-              className="flex w-full flex-col md:h-[min(60vh,520px)] md:min-h-[400px] md:flex-row"
+              className="flex h-[min(58vh,450px)] min-h-[360px] w-full flex-row border-l border-white/[0.1] md:h-[min(60vh,520px)] md:min-h-[400px]"
             >
               {items.map((item, idx) => (
                 <ExperiencePanel
@@ -334,17 +485,174 @@ export function ExperienceSection({ items: itemsProp }: ExperienceSectionProps) 
                   index={idx}
                   total={count}
                   isActive={idx === activeIndex}
-                  isSelected={idx === activeIndex && selectedIndex === idx}
+                  isSelected={idx === renderedSelectedIndex}
+                  isMobileVisible={
+                    idx >= mobileVisibleRange.start &&
+                    idx <= mobileVisibleRange.end
+                  }
                   activeIndex={activeIndex}
                   onSelect={selectExperience}
                   onToggleSelect={handleToggleSelect}
-                  onClearSelect={handleClearSelect}
+                  registerPanel={registerPanel}
                 />
               ))}
             </div>
           </div>
         </div>
       )}
+
+      {/* Lifted card overlay rendered in portal: crisp uniform pop-out, zero overlap bugs, zero sibling shifting */}
+      {floatingItem &&
+        createPortal(
+          <div
+            className="fixed inset-0 z-[95] flex items-center justify-center p-4 sm:p-6 md:p-10"
+            role="presentation"
+          >
+            {/* Full-viewport soft dim backdrop */}
+            <div
+              ref={scrimRef}
+              aria-hidden="true"
+              onClick={closeFloatingCard}
+              className="absolute inset-0 cursor-pointer bg-[#050505]/76 backdrop-blur-[4px]"
+            />
+
+            {/* Same editorial card aesthetic simply lifted forward with comfortable scrolling */}
+            <div
+              ref={floatingCardRef}
+              role="dialog"
+              aria-modal="true"
+              aria-label={`${floatingItem.company} — ${floatingItem.role}`}
+              data-experience-selected="true"
+              data-testid="experience-floating-card"
+              className="relative z-10 flex max-h-[82dvh] w-full max-w-[780px] flex-col overflow-hidden rounded-2xl border border-white/22 bg-[#0D0D11] text-[#FAFAFA] shadow-[0_36px_120px_rgba(0,0,0,0.92)] will-change-[transform,opacity]"
+            >
+              <div className="flex-1 overflow-y-auto overscroll-contain p-6 sm:p-8 md:p-11">
+                {/* Clean card metadata row + discrete close button (no heavy modal header chrome) */}
+                <div className="flex items-start justify-between gap-4 border-b border-white/[0.12] pb-5">
+                  <div className="flex min-w-0 flex-col gap-3">
+                    <div className="flex min-w-0 items-center gap-3">
+                      {floatingHasLogo && (
+                        <div className="flex min-h-[34px] shrink-0 items-center justify-center rounded-md border border-white/[0.14] bg-white/[0.04] px-2.5 py-1">
+                          <img
+                            src={floatingItem.logo}
+                            alt={
+                              floatingItem.logoAlt ||
+                              `Logo de ${floatingItem.company}`
+                            }
+                            className={`block h-5 w-auto max-w-[100px] object-contain ${
+                              floatingItem.logoInvert
+                                ? "invert brightness-110"
+                                : ""
+                            }`}
+                          />
+                        </div>
+                      )}
+
+                      <div className="flex min-w-0 items-baseline gap-2.5">
+                        <span className="font-display text-2xl font-light leading-none lining-nums tabular-nums text-[#FAFAFA]">
+                          {floatingItem.index}
+                        </span>
+                        <span className="truncate text-[11px] font-medium uppercase tracking-[0.18em] text-[#D4D4D4] md:text-[12px]">
+                          {floatingItem.company}
+                        </span>
+                      </div>
+                    </div>
+
+                    {(floatingPeriod || floatingItem.location) && (
+                      <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-[10.5px] uppercase tracking-[0.15em] tabular-nums text-[#A3A3A3] md:text-[11px]">
+                        {floatingPeriod && <span>{floatingPeriod}</span>}
+                        {floatingPeriod && floatingItem.location && (
+                          <span aria-hidden="true">·</span>
+                        )}
+                        {floatingItem.location && (
+                          <span>{floatingItem.location}</span>
+                        )}
+                      </div>
+                    )}
+                  </div>
+
+                  <button
+                    ref={closeBtnRef}
+                    type="button"
+                    data-testid={`experience-deselect-${renderedSelectedIndex}`}
+                    onClick={closeFloatingCard}
+                    aria-label="Fechar card em destaque"
+                    className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-white/18 text-[#FAFAFA] transition-colors duration-200 hover:bg-[#FAFAFA] hover:text-[#050505]"
+                  >
+                    <X className="h-4 w-4" strokeWidth={1.6} />
+                  </button>
+                </div>
+
+                {/* Primary editorial content */}
+                <div className="pt-6 md:pt-7">
+                  <h3 className="font-display text-[clamp(1.85rem,6vw,2.6rem)] font-normal leading-[1.06] tracking-[-0.015em] text-[#FAFAFA] md:text-[clamp(2.35rem,3.6vw,3.15rem)] md:leading-[1.04]">
+                    {floatingItem.role}
+                  </h3>
+
+                  {floatingItem.description && (
+                    <p className="mt-4 text-[14.5px] leading-[1.72] text-[#D4D4D4] md:text-[15.5px]">
+                      {floatingItem.description}
+                    </p>
+                  )}
+
+                  {(floatingHighlights.responsibilities.length > 0 ||
+                    floatingHighlights.activities.length > 0) && (
+                    <div className="mt-7 grid grid-cols-1 gap-6 border-t border-white/[0.12] pt-6 md:grid-cols-2 md:gap-8">
+                      {floatingHighlights.responsibilities.length > 0 && (
+                        <div>
+                          <h4 className="mb-3 text-[10px] font-medium uppercase tracking-[0.2em] text-[#8A8A8A]">
+                            Responsabilidades
+                          </h4>
+                          <ul className="space-y-2 text-[13.5px] leading-[1.6] text-[#D4D4D4] md:text-[14px]">
+                            {floatingHighlights.responsibilities.map(
+                              (entry, rIdx) => (
+                                <li
+                                  key={rIdx}
+                                  className="flex items-start gap-2.5"
+                                >
+                                  <span
+                                    aria-hidden="true"
+                                    className="mt-2 h-1 w-1 shrink-0 rounded-full bg-[#FAFAFA]/65"
+                                  />
+                                  <span>{entry}</span>
+                                </li>
+                              )
+                            )}
+                          </ul>
+                        </div>
+                      )}
+
+                      {floatingHighlights.activities.length > 0 && (
+                        <div>
+                          <h4 className="mb-3 text-[10px] font-medium uppercase tracking-[0.2em] text-[#8A8A8A]">
+                            Atividades
+                          </h4>
+                          <ul className="space-y-2 text-[13.5px] leading-[1.6] text-[#D4D4D4] md:text-[14px]">
+                            {floatingHighlights.activities.map(
+                              (entry, aIdx) => (
+                                <li
+                                  key={aIdx}
+                                  className="flex items-start gap-2.5"
+                                >
+                                  <span
+                                    aria-hidden="true"
+                                    className="mt-2 h-1 w-1 shrink-0 rounded-full bg-[#FAFAFA]/45"
+                                  />
+                                  <span>{entry}</span>
+                                </li>
+                              )
+                            )}
+                          </ul>
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </div>
+              </div>
+            </div>
+          </div>,
+          document.body
+        )}
     </section>
   );
 }

@@ -1,5 +1,4 @@
-import { useEffect, useRef, useState } from "react";
-import { X } from "lucide-react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
 import type { ExperienceItem } from "../data/experience";
 import {
   computePanelFlexWeight,
@@ -15,23 +14,23 @@ export interface ExperiencePanelProps {
   total: number;
   isActive: boolean;
   isSelected: boolean;
+  isMobileVisible: boolean;
   activeIndex: number;
   onSelect: (index: number) => void;
   onToggleSelect: (index: number) => void;
-  onClearSelect: () => void;
+  registerPanel?: (index: number, el: HTMLElement | null) => void;
 }
 
 /**
- * Architectural horizontal expanding panel (desktop) that adapts cleanly into
- * an intentional editorial accordion stack on mobile viewports.
+ * Architectural horizontal expanding panel shared across mobile and desktop.
  *
- * Background photography is intentionally omitted; an optional dynamic logo slot
- * adapts cleanly without reserving empty space when absent.
+ * Mobile behavior:
+ * - Shows the active panel + up to 2 adjacent closed strips.
  *
- * Scroll lock behavior:
- * On desktop, internal card scrolling stays disabled (`overflow-hidden`) until
- * the user explicitly clicks the active card to select/unlock it for reading,
- * preventing accidental wheel trapping while scrolling the page timeline.
+ * Reading / pop-out behavior:
+ * - Clicking/tapping the active card never pushes neighboring strips sideways.
+ * - Instead, ExperienceSection lifts an elevated floating copy straight out
+ *   of this panel's exact position with smooth scrolling unlocked.
  */
 export function ExperiencePanel({
   item,
@@ -39,10 +38,11 @@ export function ExperiencePanel({
   total,
   isActive,
   isSelected,
+  isMobileVisible,
   activeIndex,
   onSelect,
   onToggleSelect,
-  onClearSelect,
+  registerPanel,
 }: ExperiencePanelProps) {
   const scrollAreaRef = useRef<HTMLDivElement>(null);
   const [hasOverflow, setHasOverflow] = useState(false);
@@ -59,9 +59,11 @@ export function ExperiencePanel({
   );
   const hasLogo = hasSafeExperienceImage(item.logo);
   const { responsibilities, activities } = getPanelHighlightLists(item);
-  const flexWeight = computePanelFlexWeight(index, activeIndex, total);
 
-  // Detect whether active panel content exceeds viewport height so subtle hint appears only when helpful
+  const desktopWeight = computePanelFlexWeight(index, activeIndex, total);
+  const mobileCollapsedOut = !isMobileVisible;
+  const mobileWeight = isMobileVisible ? (isActive ? 4.6 : 0.72) : 0;
+
   useEffect(() => {
     const el = scrollAreaRef.current;
     if (!el || !isActive) return undefined;
@@ -76,330 +78,138 @@ export function ExperiencePanel({
     return () => ro.disconnect();
   }, [isActive, item]);
 
-  // Reset internal scroll smoothly to top when exiting selected reading mode
-  useEffect(() => {
-    if (!isSelected && scrollAreaRef.current) {
-      scrollAreaRef.current.scrollTo({ top: 0, behavior: "smooth" });
-    }
-  }, [isSelected]);
-
   const handlePanelClick = () => {
     if (!isActive) {
       onSelect(index);
       return;
     }
-    if (!isSelected) {
-      onToggleSelect(index);
-    }
+    onToggleSelect(index);
   };
 
   return (
-    <>
-      {/* Desktop: side-by-side horizontal expanding panel */}
-      <article
-        data-testid={`experience-panel-${index}`}
-        data-active={isActive ? "true" : "false"}
-        data-selected={isSelected ? "true" : "false"}
-        data-experience-selected={isSelected ? "true" : undefined}
-        aria-expanded={isActive}
-        style={{
-          flexGrow: flexWeight,
+    <article
+      ref={(el) => registerPanel?.(index, el)}
+      data-testid={`experience-panel-${index}`}
+      data-active={isActive ? "true" : "false"}
+      data-selected={isSelected ? "true" : "false"}
+      data-mobile-visible={mobileCollapsedOut ? "false" : "true"}
+      aria-expanded={isActive}
+      style={
+        {
+          "--exp-grow-mobile": String(mobileWeight),
+          "--exp-grow-desktop": String(desktopWeight),
           flexBasis: "0%",
+        } as CSSProperties
+      }
+      className={`group relative flex h-full [flex-grow:var(--exp-grow-mobile)] overflow-hidden transition-[flex-grow,min-width,opacity,background-color,border-color] duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] md:[flex-grow:var(--exp-grow-desktop)] md:min-w-[68px] md:border-r md:border-white/[0.1] md:opacity-100 md:pointer-events-auto ${
+        mobileCollapsedOut
+          ? "pointer-events-none min-w-0 border-r-0 opacity-0"
+          : "min-w-[40px] border-r border-white/[0.1] opacity-100 sm:min-w-[46px]"
+      } ${
+        isActive
+          ? "cursor-pointer bg-[#0B0B0E]/92 hover:border-white/[0.22] hover:bg-[#0D0D11]/95"
+          : "cursor-pointer bg-[#08080A]/84 hover:bg-[#111114]/90"
+      }`}
+      onClick={handlePanelClick}
+    >
+      {/* Inactive vertical strip trigger (accessible button covering collapsed panel) */}
+      <button
+        type="button"
+        tabIndex={isActive ? -1 : 0}
+        aria-hidden={isActive}
+        aria-label={`Ver experiência ${item.index}: ${item.company} — ${item.role}`}
+        onClick={(e) => {
+          e.stopPropagation();
+          onSelect(index);
         }}
-        className={`group relative hidden h-full min-w-[68px] overflow-hidden border-r border-white/[0.1] transition-[flex-grow,background-color,border-color,box-shadow] duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] first:border-l md:flex ${
+        className={`absolute inset-0 z-20 flex flex-col items-center justify-between py-4 transition-opacity duration-300 focus-visible:outline-1 focus-visible:outline-offset-[-4px] focus-visible:outline-[#FAFAFA] md:py-7 ${
+          isActive ? "pointer-events-none opacity-0" : "opacity-100"
+        }`}
+      >
+        <span className="text-[10px] font-medium tracking-[0.16em] tabular-nums text-[#A3A3A3] transition-colors group-hover:text-[#FAFAFA] md:text-[11px] md:tracking-[0.2em]">
+          {item.index}
+        </span>
+
+        <span className="max-h-[210px] truncate text-[10px] font-medium uppercase tracking-[0.14em] text-[#A3A3A3] transition-colors [writing-mode:vertical-rl] rotate-180 group-hover:text-[#FAFAFA] md:max-h-[260px] md:text-[12px] md:tracking-[0.18em]">
+          {item.company}
+        </span>
+
+        <span className="hidden text-[10px] uppercase tracking-[0.16em] tabular-nums text-[#737373] transition-colors group-hover:text-[#D4D4D4] md:block">
+          {compactPeriod || ""}
+        </span>
+      </button>
+
+      {/* Active resting panel content — gently fades when lifted forward so no double text shows */}
+      <div
+        ref={scrollAreaRef}
+        data-testid={`experience-panel-scroll-${index}`}
+        className={`relative z-10 flex h-full w-full flex-col justify-between overflow-hidden p-4 pb-11 transition-[opacity,transform] duration-250 ease-[cubic-bezier(0.22,1,0.36,1)] sm:p-6 sm:pb-12 md:p-8 md:pb-12 lg:p-11 lg:pb-14 ${
           isActive
             ? isSelected
-              ? "z-20 cursor-auto border-white/55 bg-[#101014]/96 shadow-[0_0_0_1px_rgba(250,250,250,0.45),0_24px_64px_rgba(0,0,0,0.68)]"
-              : "cursor-pointer bg-[#0B0B0E]/92 hover:border-white/[0.22] hover:bg-[#0D0D11]/95"
-            : "cursor-pointer bg-[#08080A]/84 hover:bg-[#111114]/90"
+              ? "translate-y-0 opacity-0"
+              : "translate-y-0 opacity-100 delay-150"
+            : "pointer-events-none translate-y-4 opacity-0 delay-0"
         }`}
-        onClick={handlePanelClick}
       >
-        {/* Top illuminated hairline signaling locked/selected reading state */}
-        <span
-          aria-hidden="true"
-          className={`pointer-events-none absolute inset-x-0 top-0 z-30 h-[2px] origin-left bg-[#FAFAFA] transition-transform duration-300 ease-out ${
-            isSelected ? "scale-x-100" : "scale-x-0"
-          }`}
-        />
-
-        {/* Subtle corner highlight bar when selected */}
-        <span
-          aria-hidden="true"
-          className={`pointer-events-none absolute inset-y-0 left-0 z-30 w-[2px] origin-top bg-[#FAFAFA]/80 transition-transform duration-300 ease-out ${
-            isSelected ? "scale-y-100" : "scale-y-0"
-          }`}
-        />
-
-        {/* Inactive vertical strip trigger (accessible button covering collapsed panel) */}
-        <button
-          type="button"
-          tabIndex={isActive ? -1 : 0}
-          aria-hidden={isActive}
-          aria-label={`Ver experiência ${item.index}: ${item.company} — ${item.role}`}
-          onClick={(e) => {
-            e.stopPropagation();
-            onSelect(index);
-          }}
-          className={`absolute inset-0 z-20 flex flex-col items-center justify-between py-7 transition-opacity duration-300 focus-visible:outline-1 focus-visible:outline-offset-[-4px] focus-visible:outline-[#FAFAFA] ${
-            isActive ? "pointer-events-none opacity-0" : "opacity-100"
-          }`}
-        >
-          <span className="text-[11px] font-medium tracking-[0.2em] tabular-nums text-[#A3A3A3] transition-colors group-hover:text-[#FAFAFA]">
-            {item.index}
-          </span>
-
-          <span className="max-h-[260px] truncate text-[12px] font-medium uppercase tracking-[0.18em] text-[#A3A3A3] transition-colors [writing-mode:vertical-rl] rotate-180 group-hover:text-[#FAFAFA]">
-            {item.company}
-          </span>
-
-          <span className="text-[10px] uppercase tracking-[0.16em] tabular-nums text-[#737373] transition-colors group-hover:text-[#D4D4D4]">
-            {compactPeriod || ""}
-          </span>
-        </button>
-
-        {/* Active expanded editorial content — internal scroll unlocked ONLY when selected */}
-        <div
-          ref={scrollAreaRef}
-          data-testid={`experience-panel-scroll-${index}`}
-          className={`relative z-10 flex h-full w-full flex-col justify-between p-8 pb-12 lg:p-11 lg:pb-14 transition-[opacity,transform] duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] ${
-            isSelected
-              ? "overflow-y-auto overscroll-contain"
-              : "overflow-hidden"
-          } ${
-            isActive
-              ? "translate-y-0 opacity-100 delay-150"
-              : "pointer-events-none translate-y-4 opacity-0 delay-0"
-          }`}
-        >
-          {/* Top metadata row with dynamic optional logo slot */}
-          <div className="flex flex-wrap items-center justify-between gap-4 border-b border-white/[0.12] pb-5">
-            <div className="flex min-w-0 items-center gap-3.5">
-              {hasLogo && (
-                <div className="flex min-h-[38px] shrink-0 items-center justify-center rounded-md border border-white/[0.14] bg-white/[0.04] px-3 py-1.5">
-                  <img
-                    src={item.logo}
-                    alt={item.logoAlt || `Logo de ${item.company}`}
-                    loading="lazy"
-                    decoding="async"
-                    className={`block h-6 w-auto max-w-[116px] object-contain ${
-                      item.logoInvert ? "invert brightness-110" : ""
-                    }`}
-                  />
-                </div>
-              )}
-
-              <div className="flex min-w-0 items-baseline gap-3">
-                <span className="font-display text-2xl font-light leading-none lining-nums tabular-nums text-[#FAFAFA]">
-                  {item.index}
-                </span>
-                <span className="truncate text-[12px] font-medium uppercase tracking-[0.2em] text-[#D4D4D4]">
-                  {item.company}
-                </span>
+        {/* Top metadata row with dynamic optional logo slot */}
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/[0.12] pb-3 sm:gap-3 md:gap-4 md:pb-5">
+          <div className="flex min-w-0 items-center gap-2.5 md:gap-3.5">
+            {hasLogo && (
+              <div className="flex min-h-[30px] shrink-0 items-center justify-center rounded-md border border-white/[0.14] bg-white/[0.04] px-2 py-1 md:min-h-[38px] md:px-3 md:py-1.5">
+                <img
+                  src={item.logo}
+                  alt={item.logoAlt || `Logo de ${item.company}`}
+                  loading="lazy"
+                  decoding="async"
+                  className={`block h-4 w-auto max-w-[84px] object-contain md:h-6 md:max-w-[116px] ${
+                    item.logoInvert ? "invert brightness-110" : ""
+                  }`}
+                />
               </div>
-            </div>
+            )}
 
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] uppercase tracking-[0.16em] tabular-nums text-[#A3A3A3]">
-              {period && <span>{period}</span>}
-              {period && item.location && <span aria-hidden="true">·</span>}
-              {item.location && <span>{item.location}</span>}
+            <div className="flex min-w-0 items-baseline gap-2 md:gap-3">
+              <span className="font-display text-lg font-light leading-none lining-nums tabular-nums text-[#FAFAFA] md:text-2xl">
+                {item.index}
+              </span>
+              <span className="truncate text-[10px] font-medium uppercase tracking-[0.14em] text-[#D4D4D4] md:text-[12px] md:tracking-[0.2em]">
+                {item.company}
+              </span>
             </div>
           </div>
 
-          {/* Primary editorial narrative */}
-          <div className="mt-auto pt-8">
-            <h3 className="font-display text-[clamp(2rem,3.4vw,3.15rem)] font-normal leading-[1.04] tracking-[-0.015em] text-[#FAFAFA]">
-              {item.role}
-            </h3>
-
-            {item.description && (
-              <p className="mt-4 max-w-2xl text-[14px] leading-[1.7] text-[#D4D4D4] lg:text-[15px]">
-                {item.description}
-              </p>
-            )}
-
-            {(responsibilities.length > 0 || activities.length > 0) && (
-              <div className="mt-6 grid grid-cols-1 gap-6 border-t border-white/[0.1] pt-5 lg:grid-cols-2">
-                {responsibilities.length > 0 && (
-                  <div>
-                    <h4 className="mb-2.5 text-[10px] font-medium uppercase tracking-[0.22em] text-[#8A8A8A]">
-                      Responsabilidades
-                    </h4>
-                    <ul className="space-y-1.5 text-[13px] leading-[1.55] text-[#D4D4D4]">
-                      {responsibilities.map((entry, rIdx) => (
-                        <li key={rIdx} className="flex items-start gap-2.5">
-                          <span
-                            aria-hidden="true"
-                            className="mt-2 h-1 w-1 shrink-0 rounded-full bg-[#FAFAFA]/60"
-                          />
-                          <span>{entry}</span>
-                        </li>
-                      ))}
-                    </ul>
-                  </div>
-                )}
-
-                {activities.length > 0 && (
-                  <div>
-                    <h4 className="mb-2.5 text-[10px] font-medium uppercase tracking-[0.22em] text-[#8A8A8A]">
-                      Atividades
-                    </h4>
-                    <ul className="space-y-1.5 text-[13px] leading-[1.55] text-[#D4D4D4]">
-                      {activities.map((entry, aIdx) => (
-                        <li key={aIdx} className="flex items-start gap-2.5">
-                          <span
-                            aria-hidden="true"
-                            className="mt-2 h-1 w-1 shrink-0 rounded-full bg-[#FAFAFA]/45"
-                          />
-                          <span>{entry}</span>
-                        </li>
-                      ))}
-                    </ul>
-                  </div>
-                )}
-              </div>
-            )}
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[9.5px] uppercase tracking-[0.12em] tabular-nums text-[#A3A3A3] md:gap-x-3 md:gap-y-1 md:text-[11px] md:tracking-[0.16em]">
+            {period && <span>{period}</span>}
+            {period && item.location && <span aria-hidden="true">·</span>}
+            {item.location && <span>{item.location}</span>}
           </div>
         </div>
 
-        {/* Bottom-edge subtle selection affordance / unlock feedback */}
-        {isActive && (
-          <div
-            className={`pointer-events-none absolute inset-x-0 bottom-0 z-20 flex items-center justify-between px-8 py-3 transition-opacity duration-300 lg:px-11 ${
-              isSelected
-                ? "bg-gradient-to-t from-[#101014] via-[#101014]/90 to-transparent opacity-100"
-                : hasOverflow
-                  ? "bg-gradient-to-t from-[#0B0B0E] via-[#0B0B0E]/88 to-transparent opacity-100"
-                  : "opacity-0 group-hover:opacity-100"
-            }`}
-          >
-            <div className="flex items-center gap-2 text-[10px] uppercase tracking-[0.2em]">
-              {isSelected ? (
-                <>
-                  <span
-                    aria-hidden="true"
-                    className="h-1.5 w-1.5 rounded-full bg-[#FAFAFA]"
-                  />
-                  <span className="text-[#FAFAFA]">
-                    Selecionado · Scroll interno ativo
-                  </span>
-                </>
-              ) : (
-                <span className="text-[#8A8A8A]">
-                  {hasOverflow
-                    ? "Clique no card para rolar o conteúdo"
-                    : "Clique para selecionar"}
-                </span>
-              )}
-            </div>
+        {/* Primary editorial narrative */}
+        <div className="mt-auto pt-4 md:pt-8">
+          <h3 className="font-display text-[clamp(1.35rem,5vw,1.9rem)] font-normal leading-[1.06] tracking-[-0.015em] text-[#FAFAFA] md:text-[clamp(2rem,3.4vw,3.15rem)] md:leading-[1.04]">
+            {item.role}
+          </h3>
 
-            {isSelected && (
-              <button
-                type="button"
-                data-testid={`experience-deselect-${index}`}
-                aria-label="Concluir leitura do card"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  onClearSelect();
-                }}
-                className="pointer-events-auto inline-flex items-center gap-1.5 text-[10px] uppercase tracking-[0.18em] text-[#D4D4D4] transition-colors hover:text-[#FAFAFA] focus-visible:outline-1 focus-visible:outline-offset-2 focus-visible:outline-[#FAFAFA]"
-              >
-                <span>Fechar</span>
-                <X className="h-3 w-3" strokeWidth={1.75} />
-              </button>
-            )}
-          </div>
-        )}
-      </article>
+          {item.description && (
+            <p className="mt-2.5 max-w-2xl text-[12.5px] leading-[1.6] text-[#D4D4D4] sm:text-[13.5px] md:mt-4 md:text-[14px] md:leading-[1.7] lg:text-[15px]">
+              {item.description}
+            </p>
+          )}
 
-      {/* Mobile: intentional editorial stacked accordion with dynamic optional logo */}
-      <article
-        data-testid={`experience-panel-mobile-${index}`}
-        data-active={isActive ? "true" : "false"}
-        data-selected={isSelected ? "true" : "false"}
-        className={`relative overflow-hidden border-t transition-colors duration-300 last:border-b md:hidden ${
-          isActive && isSelected
-            ? "border-[#FAFAFA]/45 bg-[#101014]/96"
-            : "border-white/[0.12] bg-[#08080A]/88"
-        }`}
-      >
-        <button
-          type="button"
-          aria-expanded={isActive}
-          onClick={handlePanelClick}
-          className="flex min-h-[60px] w-full items-center justify-between gap-4 px-5 py-3.5 text-left focus-visible:outline-1 focus-visible:outline-offset-[-2px] focus-visible:outline-[#FAFAFA]"
-        >
-          <span className="flex min-w-0 items-center gap-3">
-            <span
-              className={`shrink-0 text-[11px] font-medium tracking-[0.18em] tabular-nums transition-colors ${
-                isActive ? "text-[#FAFAFA]" : "text-[#737373]"
-              }`}
-            >
-              {item.index}
-            </span>
-            <span
-              className={`truncate text-[14px] font-medium transition-colors ${
-                isActive ? "text-[#FAFAFA]" : "text-[#A3A3A3]"
-              }`}
-            >
-              {item.company}
-            </span>
-          </span>
-          <span className="shrink-0 text-[10px] uppercase tracking-[0.16em] tabular-nums text-[#8A8A8A]">
-            {compactPeriod || ""}
-          </span>
-        </button>
-
-        <div
-          className={`grid transition-[grid-template-rows,opacity] duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] ${
-            isActive
-              ? "grid-rows-[1fr] opacity-100"
-              : "grid-rows-[0fr] opacity-0"
-          }`}
-        >
-          <div className="overflow-hidden">
-            <div className="px-5 pb-6 pt-1">
-              {hasLogo && (
-                <div className="mb-4 inline-flex min-h-[38px] items-center justify-center rounded-md border border-white/[0.14] bg-white/[0.04] px-3 py-1.5">
-                  <img
-                    src={item.logo}
-                    alt={item.logoAlt || `Logo de ${item.company}`}
-                    loading="lazy"
-                    decoding="async"
-                    className={`block h-6 w-auto max-w-[132px] object-contain ${
-                      item.logoInvert ? "invert brightness-110" : ""
-                    }`}
-                  />
-                </div>
-              )}
-
-              <div className="mb-2 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-[11px] uppercase tracking-[0.15em] tabular-nums text-[#A3A3A3]">
-                {period && <span>{period}</span>}
-                {period && item.location && <span aria-hidden="true">·</span>}
-                {item.location && <span>{item.location}</span>}
-              </div>
-
-              <h3 className="font-display text-[1.95rem] font-normal leading-[1.06] tracking-[-0.015em] text-[#FAFAFA]">
-                {item.role}
-              </h3>
-
-              {item.description && (
-                <p className="mt-3 text-[14px] leading-[1.68] text-[#D4D4D4]">
-                  {item.description}
-                </p>
-              )}
-
+          {(responsibilities.length > 0 || activities.length > 0) && (
+            <div className="mt-4 grid grid-cols-1 gap-4 border-t border-white/[0.1] pt-3.5 md:mt-6 md:gap-6 md:pt-5 lg:grid-cols-2">
               {responsibilities.length > 0 && (
-                <div className="mt-4 border-t border-white/[0.1] pt-3.5">
-                  <h4 className="mb-2 text-[10px] font-medium uppercase tracking-[0.2em] text-[#8A8A8A]">
+                <div>
+                  <h4 className="mb-1.5 text-[9.5px] font-medium uppercase tracking-[0.18em] text-[#8A8A8A] md:mb-2.5 md:text-[10px] md:tracking-[0.22em]">
                     Responsabilidades
                   </h4>
-                  <ul className="space-y-1.5 text-[13px] leading-[1.55] text-[#D4D4D4]">
+                  <ul className="space-y-1 text-[12px] leading-[1.5] text-[#D4D4D4] md:space-y-1.5 md:text-[13px] md:leading-[1.55]">
                     {responsibilities.map((entry, rIdx) => (
-                      <li key={rIdx} className="flex items-start gap-2">
+                      <li key={rIdx} className="flex items-start gap-2 md:gap-2.5">
                         <span
                           aria-hidden="true"
-                          className="mt-2 h-1 w-1 shrink-0 rounded-full bg-[#FAFAFA]/60"
+                          className="mt-[7px] h-1 w-1 shrink-0 rounded-full bg-[#FAFAFA]/60 md:mt-2"
                         />
                         <span>{entry}</span>
                       </li>
@@ -409,16 +219,16 @@ export function ExperiencePanel({
               )}
 
               {activities.length > 0 && (
-                <div className="mt-4 border-t border-white/[0.1] pt-3.5">
-                  <h4 className="mb-2 text-[10px] font-medium uppercase tracking-[0.2em] text-[#8A8A8A]">
+                <div>
+                  <h4 className="mb-1.5 text-[9.5px] font-medium uppercase tracking-[0.18em] text-[#8A8A8A] md:mb-2.5 md:text-[10px] md:tracking-[0.22em]">
                     Atividades
                   </h4>
-                  <ul className="space-y-1.5 text-[13px] leading-[1.55] text-[#D4D4D4]">
+                  <ul className="space-y-1 text-[12px] leading-[1.5] text-[#D4D4D4] md:space-y-1.5 md:text-[13px] md:leading-[1.55]">
                     {activities.map((entry, aIdx) => (
-                      <li key={aIdx} className="flex items-start gap-2">
+                      <li key={aIdx} className="flex items-start gap-2 md:gap-2.5">
                         <span
                           aria-hidden="true"
-                          className="mt-2 h-1 w-1 shrink-0 rounded-full bg-[#FAFAFA]/45"
+                          className="mt-[7px] h-1 w-1 shrink-0 rounded-full bg-[#FAFAFA]/45 md:mt-2"
                         />
                         <span>{entry}</span>
                       </li>
@@ -427,9 +237,38 @@ export function ExperiencePanel({
                 </div>
               )}
             </div>
-          </div>
+          )}
         </div>
-      </article>
-    </>
+      </div>
+
+      {/* Bottom-edge subtle cue inviting the user to pop the card forward */}
+      {isActive && !isSelected && (
+        <div
+          className={`pointer-events-none absolute inset-x-0 bottom-0 z-20 flex items-center justify-between px-4 py-2.5 transition-opacity duration-300 sm:px-6 md:px-8 md:py-3 lg:px-11 ${
+            hasOverflow
+              ? "bg-gradient-to-t from-[#0B0B0E] via-[#0B0B0E]/88 to-transparent opacity-100"
+              : "opacity-0 group-hover:opacity-100"
+          }`}
+        >
+          <span className="text-[9px] uppercase tracking-[0.14em] text-[#8A8A8A] md:text-[10px] md:tracking-[0.2em]">
+            {hasOverflow ? (
+              <>
+                <span className="md:hidden">Toque para destacar e ler</span>
+                <span className="hidden md:inline">
+                  Clique para destacar e rolar
+                </span>
+              </>
+            ) : (
+              <>
+                <span className="md:hidden">Toque para destacar</span>
+                <span className="hidden md:inline">
+                  Clique para destacar
+                </span>
+              </>
+            )}
+          </span>
+        </div>
+      )}
+    </article>
   );
 }

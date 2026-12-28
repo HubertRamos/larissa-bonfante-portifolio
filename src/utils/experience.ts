@@ -165,7 +165,9 @@ export function computeTimelineTrackInsetPercent(count: number): number {
 }
 
 /**
- * Computes smooth desktop flex-grow weight for expanding horizontal panels.
+ * Computes smooth flex-grow weight for expanding horizontal panels.
+ * Weights stay stable while the active card pops forward in reading mode
+ * so neighboring strips never shift or get pushed sideways.
  */
 export function computePanelFlexWeight(
   index: number,
@@ -177,6 +179,23 @@ export function computePanelFlexWeight(
     return count <= 2 ? 3.8 : count <= 4 ? 4.8 : 5.4;
   }
   return count <= 3 ? 0.85 : 0.68;
+}
+
+/**
+ * Computes the inclusive index range of panels visible on mobile so that
+ * when collapsed (reading mode closed), the screen shows only the active panel
+ * plus up to `maxClosedPanels` (default: 2) nearest collapsed strips.
+ */
+export function computeMobileVisiblePanelRange(
+  activeIndex: number,
+  count: number,
+  maxClosedPanels = 2
+): { start: number; end: number } {
+  if (count <= 0) return { start: 0, end: -1 };
+  const maxVisible = Math.min(count, Math.max(1, maxClosedPanels + 1));
+  const safeActive = clamp(Math.round(activeIndex), 0, count - 1);
+  const start = Math.max(0, Math.min(safeActive - 1, count - maxVisible));
+  return { start, end: start + maxVisible - 1 };
 }
 
 /**

@@ -6,6 +6,7 @@ import {
   computeActiveExperienceFromProgress,
   computeExperienceRunwayVh,
   computeExperienceScrollProgressForIndex,
+  computeMobileVisiblePanelRange,
   computePanelFlexWeight,
   computeTimelineFillFromProgress,
   computeTimelineFillPercent,
@@ -18,7 +19,7 @@ import {
 
 test("experience registry exposes valid example records with auto-generated indices", () => {
   assert.equal(Array.isArray(experienceList), true);
-  assert.ok(experienceList.length >= 2);
+  assert.ok(experienceList.length >= 4);
   experienceList.forEach((item, idx) => {
     assert.equal(item.index, String(idx + 1).padStart(2, "0"));
     assert.ok(item.id.length > 0);
@@ -125,6 +126,26 @@ test("panel flex weights expand active panel clearly while keeping inactive stri
   assert.equal(computePanelFlexWeight(0, 0, 1), 1);
   assert.ok(computePanelFlexWeight(1, 1, 3) > computePanelFlexWeight(0, 1, 3) * 4);
   assert.ok(computePanelFlexWeight(0, 1, 4) > 0.5);
+});
+
+test("computeMobileVisiblePanelRange keeps active card plus at most 2 closed strips on screen", () => {
+  assert.deepEqual(computeMobileVisiblePanelRange(0, 0), { start: 0, end: -1 });
+  assert.deepEqual(computeMobileVisiblePanelRange(0, 1), { start: 0, end: 0 });
+  assert.deepEqual(computeMobileVisiblePanelRange(0, 2), { start: 0, end: 1 });
+  assert.deepEqual(computeMobileVisiblePanelRange(1, 3), { start: 0, end: 2 });
+
+  // 4 experiences: always 1 active + 2 closed strips (3 visible)
+  assert.deepEqual(computeMobileVisiblePanelRange(0, 4), { start: 0, end: 2 });
+  assert.deepEqual(computeMobileVisiblePanelRange(1, 4), { start: 0, end: 2 });
+  assert.deepEqual(computeMobileVisiblePanelRange(2, 4), { start: 1, end: 3 });
+  assert.deepEqual(computeMobileVisiblePanelRange(3, 4), { start: 1, end: 3 });
+
+  // 6 experiences: sliding window stays bounded to 3 panels containing activeIndex
+  for (let active = 0; active < 6; active += 1) {
+    const range = computeMobileVisiblePanelRange(active, 6);
+    assert.equal(range.end - range.start + 1, 3);
+    assert.ok(active >= range.start && active <= range.end);
+  }
 });
 
 test("keyboard navigation clamps cleanly within bounds", () => {

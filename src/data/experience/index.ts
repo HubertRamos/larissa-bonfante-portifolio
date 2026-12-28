@@ -120,16 +120,37 @@ const RAW_EXPERIENCES: ExperienceInput[] = [
     company: "Marca Exemplo 03",
     role: "Designer de Moda",
     startDate: "Jan 2024",
-    current: true,
+    endDate: "Dez 2024",
     location: "Local de exemplo · Remoto",
     description:
-      "Registro demonstrativo atual para testar o destaque do marcador final, os 100% da barra de progresso e a seleção visual ao clicar.",
+      "Registro demonstrativo para testar a janela dinâmica no mobile (sempre mostrando o card ativo e no máximo 2 faixas fechadas na tela).",
     responsibilities: [
       "Conceito criativo e desenvolvimento de peças autorais.",
       "Acompanhamento de prototipagem e acabamento final.",
     ],
     activities: [
       "Apresentação de coleções e narrativa visual de marca.",
+    ],
+  },
+  {
+    id: "exemplo-experiencia-04",
+    company: "Maison Exemplo 04",
+    role: "Diretora Criativa · Moda",
+    startDate: "Jan 2025",
+    current: true,
+    location: "Local de exemplo · Híbrido",
+    description:
+      "Quarto registro demonstrativo atual. No mobile, toque no card para expandir em largura total e altura ampliada, liberando a rolagem interna para leitura confortável.",
+    responsibilities: [
+      "Direção criativa de coleções sazonais e linhas autorais.",
+      "Curadoria de tecidos nobres, paleta de cores e identidade visual.",
+      "Coordenação de equipe de criação, modelagem e styling.",
+      "Supervisão de ensaios editoriais, lookbooks e campanhas.",
+    ],
+    activities: [
+      "Definição de conceito e storytelling de cada lançamento.",
+      "Aprovação de peças-piloto e padrões de acabamento.",
+      "Parcerias criativas com fotógrafos, artesãos e fornecedores.",
     ],
   },
 ];
