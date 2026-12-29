@@ -19,13 +19,13 @@ import {
   hasSafeExperienceImage,
 } from "./experience.ts";
 
-test("experience registry exposes valid example records with auto-generated indices", () => {
+test("experience registry exposes valid records with auto-generated indices", () => {
   assert.equal(Array.isArray(experienceList), true);
   assert.ok(experienceList.length >= 4);
   experienceList.forEach((item, idx) => {
     assert.equal(item.index, String(idx + 1).padStart(2, "0"));
     assert.ok(item.id.length > 0);
-    assert.ok(item.company.includes("Exemplo"));
+    assert.ok(item.company.length > 0);
     assert.ok(item.role.length > 0);
     assert.ok(item.startDate.length > 0);
   });

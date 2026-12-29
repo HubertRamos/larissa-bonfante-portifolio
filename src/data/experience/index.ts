@@ -2,7 +2,7 @@
  * Modelo de dados de uma experiência profissional.
  * Apenas `id`, `company`, `role` e `startDate` são obrigatórios.
  * Todos os demais campos são opcionais e, quando omitidos ou vazios,
- * não deixam lacunas visuais nem elementos quebrados nos painéis.
+ * não deixam lacunas visuais nem molduras vazias.
  */
 export interface ExperienceItem {
   /** Identificador único (ex: "atelie-nome-2024"). */
@@ -13,7 +13,7 @@ export interface ExperienceItem {
   company: string;
   /** Cargo ou função exercida. */
   role: string;
-  /** Data de início exibida na timeline e no painel (ex: "2023", "Mar 2023"). */
+  /** Data de início exibida na timeline (ex: "2023", "Mar 2023"). */
   startDate: string;
   /** Data de término opcional (omitir quando for a experiência atual). */
   endDate?: string;
@@ -21,18 +21,22 @@ export interface ExperienceItem {
   current?: boolean;
   /** Cidade, estado ou modalidade opcional (ex: "São Paulo, SP · Presencial"). */
   location?: string;
-  /** Descrição editorial das atividades e do contexto da função. */
+  /** Resumo curto da atuação e do contexto da função. */
   description?: string;
   /** Lista opcional de principais responsabilidades ou entregas. */
   responsibilities?: string[];
   /** Lista opcional de atividades desenvolvidas. */
   activities?: string[];
-  /** Caminho ou URL pública HTTPS opcional da logo da empresa/marca (exibida dinamicamente). */
+  /** Caminho ou URL pública HTTPS opcional da logo (exibida sem moldura). */
   logo?: string;
   /** Texto alternativo acessível da logo. */
   logoAlt?: string;
   /** Inverte cores da logo quando ela for escura sobre fundo escuro (padrão: false). */
   logoInvert?: boolean;
+  /** Imagem editorial opcional exibida no quadro de preview ao lado da lista. */
+  previewImage?: string;
+  /** Texto alternativo acessível da imagem de preview. */
+  previewAlt?: string;
 }
 
 /**
@@ -43,115 +47,88 @@ export type ExperienceInput = Omit<ExperienceItem, "index">;
 
 /**
  * Registro central de experiências profissionais.
- *
- * Como adicionar uma nova experiência:
- * 1. (Opcional) Salve a logo em `public/assets/experiencia/...` ou use URL HTTPS pública.
- * 2. Adicione um objeto ao array `RAW_EXPERIENCES` abaixo na ordem desejada.
- *
- * Exemplo de estrutura (não ativo):
- *
- * {
- *   id: "nome-da-empresa-2024",
- *   company: "Nome da empresa ou ateliê",
- *   role: "Cargo ou função",
- *   startDate: "Jan 2024",
- *   endDate: "Dez 2024", // ou omita e use `current: true`
- *   current: false,
- *   location: "São Paulo, SP",
- *   description: "Resumo claro sobre a atuação e o contexto criativo.",
- *   responsibilities: [
- *     "Primeira responsabilidade relevante.",
- *   ],
- *   activities: [
- *     "Atividade desenvolvida no dia a dia.",
- *   ],
- *   logo: "/assets/experiencia/logo-empresa.svg",
- *   logoAlt: "Logo da empresa",
- *   logoInvert: false,
- * }
- *
- * A seção suporta dinamicamente qualquer quantidade de experiências (0, 1, 2, 3, N),
- * com ou sem logo.
+ * Substitua os textos e imagens de modelo abaixo pelos dados reais da Larissa.
  */
 const RAW_EXPERIENCES: ExperienceInput[] = [
   {
-    id: "exemplo-experiencia-01",
-    company: "Ateliê Exemplo 01",
+    id: "experiencia-template-01",
+    company: "Nome do ateliê",
     role: "Estagiária de Design de Moda",
     startDate: "Jan 2022",
     endDate: "Dez 2022",
-    location: "Local de exemplo · Presencial",
+    location: "Cidade, UF · Presencial",
     description:
-      "Registro demonstrativo com logo dinâmica e conteúdo estendido para testar o bloqueio de scroll: por padrão o scroll move a página; clique no card para selecioná-lo e rolar o conteúdo interno.",
+      "Apoio no desenvolvimento de coleções sazonais, da pesquisa de referências ao acompanhamento das peças-piloto.",
     responsibilities: [
-      "Apoio em pesquisa de tendências, tecidos e aviamentos.",
+      "Pesquisa de tecidos, aviamentos e cartela de cores.",
       "Organização de fichas técnicas e provas de modelagem.",
-      "Acompanhamento de fornecedores e controle de amostras.",
-      "Revisão de acabamentos e detalhamento de peças-piloto.",
     ],
     activities: [
-      "Desenvolvimento de painéis de referência visual.",
-      "Documentação fotográfica de protótipos e variações.",
-      "Suporte na montagem de apresentações sazonais.",
-      "Catalogação de materiais e especificações técnicas.",
+      "Montagem de painéis de referência visual.",
+      "Acompanhamento de amostras junto a fornecedores.",
     ],
     logo: "/assets/experiencia/logo-exemplo.svg",
-    logoAlt: "Logo demonstrativa de Ateliê Exemplo 01",
+    logoAlt: "Logo de modelo",
+    previewImage: "/src/assets/images/exp_atelier_fabric_1798568694883.jpg",
+    previewAlt: "Amostras de tecidos em seda e lã sobre mesa de ateliê",
   },
   {
-    id: "exemplo-experiencia-02",
-    company: "Estúdio Exemplo 02",
+    id: "experiencia-template-02",
+    company: "Nome do estúdio",
     role: "Assistente de Criação",
     startDate: "Fev 2023",
     endDate: "Nov 2023",
-    location: "Local de exemplo · Híbrido",
+    location: "Cidade, UF · Híbrido",
     description:
-      "Registro demonstrativo sem logo para validar que o espaço se adapta dinamicamente sem deixar lacunas ou molduras vazias.",
+      "Suporte direto à direção criativa na construção de identidade visual, styling e produção de lookbooks.",
     responsibilities: [
-      "Acompanhamento de desenvolvimento de coleções.",
-      "Suporte em direção criativa e preparação de lookbooks.",
+      "Acompanhamento do cronograma criativo das coleções.",
+      "Preparação de peças e materiais para ensaios editoriais.",
     ],
     activities: [
-      "Curadoria de paleta de cores e cartela de materiais.",
+      "Curadoria de texturas e acabamentos.",
     ],
+    previewImage: "/src/assets/images/exp_studio_moodboard_1798568694549.jpg",
+    previewAlt: "Croquis, tesoura de costura e linho em estúdio de criação",
   },
   {
-    id: "exemplo-experiencia-03",
-    company: "Marca Exemplo 03",
+    id: "experiencia-template-03",
+    company: "Nome da marca",
     role: "Designer de Moda",
     startDate: "Jan 2024",
     endDate: "Dez 2024",
-    location: "Local de exemplo · Remoto",
+    location: "Cidade, UF · Remoto",
     description:
-      "Registro demonstrativo para testar a janela dinâmica no mobile (sempre mostrando o card ativo e no máximo 2 faixas fechadas na tela).",
+      "Concepção de peças autorais com foco em silhueta, caimento e coerência estética entre coleção e campanha.",
     responsibilities: [
-      "Conceito criativo e desenvolvimento de peças autorais.",
-      "Acompanhamento de prototipagem e acabamento final.",
+      "Desenvolvimento de croquis e especificação técnica de peças.",
+      "Acompanhamento de prototipagem e revisão de acabamento.",
     ],
     activities: [
-      "Apresentação de coleções e narrativa visual de marca.",
+      "Apresentação conceitual da coleção para equipe interna.",
     ],
+    previewImage: "/src/assets/images/exp_garment_form_1798568695124.jpg",
+    previewAlt: "Peça estruturada em moulage sobre manequim de costura",
   },
   {
-    id: "exemplo-experiencia-04",
-    company: "Maison Exemplo 04",
-    role: "Diretora Criativa · Moda",
+    id: "experiencia-template-04",
+    company: "Nome da marca ou estúdio",
+    role: "Direção Criativa",
     startDate: "Jan 2025",
     current: true,
-    location: "Local de exemplo · Híbrido",
+    location: "Cidade, UF · Híbrido",
     description:
-      "Quarto registro demonstrativo atual. No mobile, toque no card para expandir em largura total e altura ampliada, liberando a rolagem interna para leitura confortável.",
+      "Condução da direção estética e narrativa das coleções, integrando pesquisa, escolha de materiais e imagem de marca.",
     responsibilities: [
-      "Direção criativa de coleções sazonais e linhas autorais.",
-      "Curadoria de tecidos nobres, paleta de cores e identidade visual.",
-      "Coordenação de equipe de criação, modelagem e styling.",
-      "Supervisão de ensaios editoriais, lookbooks e campanhas.",
+      "Definição de conceito, paleta e seleção de tecidos.",
+      "Alinhamento entre criação, modelagem e styling.",
     ],
     activities: [
-      "Definição de conceito e storytelling de cada lançamento.",
-      "Aprovação de peças-piloto e padrões de acabamento.",
-      "Parcerias criativas com fotógrafos, artesãos e fornecedores.",
+      "Aprovação final de peças-piloto e padrão de qualidade.",
+      "Direção de ensaios editoriais e materiais de divulgação.",
     ],
+    previewImage: "/src/assets/images/exp_creative_direction_1798568695810.jpg",
+    previewAlt: "Composição em preto e branco com lã, organza e gola de alfaiataria",
   },
 ];
 
