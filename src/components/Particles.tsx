@@ -25,6 +25,8 @@ export interface ParticlesProps {
   cameraDistance?: number;
   /** Disable slow orbital rotation of the particle field */
   disableRotation?: boolean;
+  /** Scroll-linked vertical depth drift factor (0 disables) */
+  scrollParallax?: number;
   /** Geometric shape of each particle */
   shape?: ParticleShape;
   className?: string;
@@ -43,6 +45,7 @@ uniform float uCameraDistance;
 uniform vec2 uResolution;
 uniform vec2 uMouse;
 uniform float uHoverFactor;
+uniform float uScrollOffset;
 uniform vec3 uRotation;
 
 varying vec4 vRandom;
@@ -78,6 +81,17 @@ void main() {
   pos.y += sin(t * a_random.y + 6.2831 * a_random.x) * mix(0.15, 1.15, a_random.w);
   pos.z += sin(t * a_random.w + 6.2831 * a_random.y) * mix(0.15, 1.15, a_random.z);
 
+  // Seamless scroll-linked vertical parallax (stronger for closer layers)
+  float scrollEdgeFade = 1.0;
+  if (abs(uScrollOffset) > 0.0001) {
+    float wrapSpan = max(uSpread * 3.0, 1.0);
+    float halfSpan = wrapSpan * 0.5;
+    float layerSpeed = mix(0.65, 1.35, a_random.x);
+    float wrappedY = mod(pos.y + uScrollOffset * layerSpeed + halfSpan, wrapSpan) - halfSpan;
+    scrollEdgeFade = smoothstep(halfSpan, halfSpan * 0.72, abs(wrappedY));
+    pos.y = wrappedY;
+  }
+
   pos = rotateZ(uRotation.z) * rotateY(uRotation.y) * rotateX(uRotation.x) * pos;
   pos.x += -uMouse.x * uHoverFactor;
   pos.y += -uMouse.y * uHoverFactor;
@@ -99,7 +113,7 @@ void main() {
   float pointSize = (uBaseSize * sizeFactor) / dist;
   gl_PointSize = clamp(pointSize, 1.2, 64.0);
 
-  vDepthAlpha = clamp(1.15 - depthNorm * 0.72, 0.18, 1.0);
+  vDepthAlpha = clamp(1.15 - depthNorm * 0.72, 0.18, 1.0) * scrollEdgeFade;
 }
 `;
 
@@ -211,6 +225,7 @@ export function Particles({
   sizeRandomness = 1,
   cameraDistance = 18,
   disableRotation = false,
+  scrollParallax = 0,
   shape = "circle",
   className = "",
 }: ParticlesProps) {
@@ -218,6 +233,8 @@ export function Particles({
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const mouseRef = useRef({ x: 0, y: 0 });
   const smoothMouseRef = useRef({ x: 0, y: 0 });
+  const scrollTargetRef = useRef(0);
+  const smoothScrollRef = useRef(0);
   const [supported, setSupported] = useState(true);
 
   const propsRef = useRef({
@@ -230,6 +247,7 @@ export function Particles({
     sizeRandomness,
     cameraDistance,
     disableRotation,
+    scrollParallax,
     shape,
   });
   propsRef.current = {
@@ -242,6 +260,7 @@ export function Particles({
     sizeRandomness,
     cameraDistance,
     disableRotation,
+    scrollParallax,
     shape,
   };
 
@@ -366,6 +385,7 @@ export function Particles({
       uResolution: gl.getUniformLocation(program, "uResolution"),
       uMouse: gl.getUniformLocation(program, "uMouse"),
       uHoverFactor: gl.getUniformLocation(program, "uHoverFactor"),
+      uScrollOffset: gl.getUniformLocation(program, "uScrollOffset"),
       uRotation: gl.getUniformLocation(program, "uRotation"),
       uAlphaParticles: gl.getUniformLocation(program, "uAlphaParticles"),
       uShape: gl.getUniformLocation(program, "uShape"),
@@ -413,9 +433,29 @@ export function Particles({
       smoothMouseRef.current.y +=
         (mouseRef.current.y - smoothMouseRef.current.y) * ease;
 
-      const rotX = p.disableRotation || reducedMotion ? 0 : Math.sin(elapsed * 0.2) * 0.1;
-      const rotY = p.disableRotation || reducedMotion ? 0 : Math.cos(elapsed * 0.5) * 0.15;
-      const rotZ = p.disableRotation || reducedMotion ? 0 : elapsed * 0.12;
+      const scrollEase = 1 - Math.exp(-dt * 9);
+      smoothScrollRef.current +=
+        (scrollTargetRef.current - smoothScrollRef.current) * scrollEase;
+
+      const scrollUnits =
+        reducedMotion || p.scrollParallax <= 0
+          ? 0
+          : smoothScrollRef.current * 0.012 * p.scrollParallax;
+      const scrollTilt =
+        reducedMotion || p.scrollParallax <= 0 ? 0 : scrollUnits * 0.015;
+
+      const rotX =
+        p.disableRotation || reducedMotion
+          ? 0
+          : Math.sin(elapsed * 0.2) * 0.1 + scrollTilt * 0.5;
+      const rotY =
+        p.disableRotation || reducedMotion
+          ? 0
+          : Math.cos(elapsed * 0.5) * 0.15;
+      const rotZ =
+        p.disableRotation || reducedMotion
+          ? 0
+          : elapsed * 0.12 + scrollTilt * 0.35;
 
       gl.clear(gl.COLOR_BUFFER_BIT);
       gl.uniform1f(uniforms.uTime, elapsed);
@@ -430,6 +470,7 @@ export function Particles({
         p.moveParticlesOnHover && !reducedMotion ? smoothMouseRef.current.y : 0
       );
       gl.uniform1f(uniforms.uHoverFactor, p.particleHoverFactor);
+      gl.uniform1f(uniforms.uScrollOffset, scrollUnits);
       gl.uniform3f(uniforms.uRotation, rotX, rotY, rotZ);
       gl.uniform1f(uniforms.uAlphaParticles, p.alphaParticles ? 1 : 0);
       gl.uniform1i(uniforms.uShape, SHAPE_MAP[p.shape] ?? 0);
@@ -447,7 +488,15 @@ export function Particles({
       mouseRef.current.y = Math.max(-1, Math.min(1, ny));
     };
 
+    const handleScroll = () => {
+      scrollTargetRef.current = window.scrollY || 0;
+    };
+
+    scrollTargetRef.current = window.scrollY || 0;
+    smoothScrollRef.current = scrollTargetRef.current;
+
     window.addEventListener("mousemove", handleMouseMove, { passive: true });
+    window.addEventListener("scroll", handleScroll, { passive: true });
 
     let rafId = 0;
     let isVisible = true;
@@ -484,6 +533,7 @@ export function Particles({
     return () => {
       if (rafId) cancelAnimationFrame(rafId);
       window.removeEventListener("mousemove", handleMouseMove);
+      window.removeEventListener("scroll", handleScroll);
       io.disconnect();
       ro.disconnect();
       gl.deleteBuffer(posBuffer);

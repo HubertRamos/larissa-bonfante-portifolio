@@ -146,6 +146,7 @@ export default function App() {
                 particleColors={["#FFFFFF", "#D4D4D4", "#A3A3A3"]}
                 moveParticlesOnHover
                 particleHoverFactor={1.1}
+                scrollParallax={0.45}
                 alphaParticles
                 particleBaseSize={95}
                 sizeRandomness={1}

@@ -7,22 +7,19 @@ import {
   useState,
 } from "react";
 import { gsap } from "gsap";
-import { ScrollTrigger } from "gsap/ScrollTrigger";
 import { portfolioData } from "../data/portfolioData";
 import type { ExperienceItem } from "../data/experience";
 import {
   computeActiveExperienceFromProgress,
+  computeContinuousScrollMotion,
   computeExperienceRunwayVh,
   computeExperienceScrollProgressForIndex,
+  computeMobileFocusScrollTarget,
   extractPeriodHeadline,
 } from "../utils/experience";
 import { AnimatedContent } from "./AnimatedContent";
 import { LineSidebar, type LineSidebarItem } from "./LineSidebar";
 import { ExperiencePanel } from "./ExperiencePanel";
-
-if (typeof window !== "undefined") {
-  gsap.registerPlugin(ScrollTrigger);
-}
 
 export interface ExperienceSectionProps {
   /** Lista opcional (para testes/composições); por padrão usa `portfolioData.experience.items`. */
@@ -53,6 +50,7 @@ export function ExperienceSection({
 
   const [activeIndex, setActiveIndex] = useState(0);
   const [expanded, setExpanded] = useState(false);
+  const [isCompactViewport, setIsCompactViewport] = useState(false);
 
   const [stageState, setStageState] = useState<StageState>({
     currentIndex: 0,
@@ -62,13 +60,37 @@ export function ExperienceSection({
   });
 
   const runwayRef = useRef<HTMLDivElement>(null);
+  const stageRef = useRef<HTMLDivElement>(null);
   const enteringRef = useRef<HTMLDivElement>(null);
   const exitingRef = useRef<HTMLDivElement>(null);
+  const activeToggleRef = useRef<HTMLButtonElement>(null);
   const activeIndexRef = useRef(0);
   const expandedRef = useRef(false);
+  const isCompactViewportRef = useRef(false);
+  const isMobileFocusedRef = useRef(false);
+  const lastProgressRef = useRef(0);
+  const returnScrollYRef = useRef<number | null>(null);
+  const scrollLockUntilRef = useRef(0);
+  const scrollTweenRef = useRef<gsap.core.Tween | null>(null);
   const tokenRef = useRef(0);
 
   expandedRef.current = expanded;
+  isCompactViewportRef.current = isCompactViewport;
+  const isMobileFocused = isCompactViewport && expanded && count > 0;
+  isMobileFocusedRef.current = isMobileFocused;
+
+  // Detecta viewport compacto (< lg / 1024px), onde LineSidebar fica empilhado acima do card
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const mql = window.matchMedia("(max-width: 1023px)");
+    const sync = () => {
+      setIsCompactViewport(mql.matches);
+      isCompactViewportRef.current = mql.matches;
+    };
+    sync();
+    mql.addEventListener("change", sync);
+    return () => mql.removeEventListener("change", sync);
+  }, []);
 
   const runwayVh = computeExperienceRunwayVh(count);
   const hasScrollDrive = count > 1 && runwayVh > 0;
@@ -206,36 +228,96 @@ export function ExperienceSection({
     }
   }, [count, stageState.token]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Single ScrollTrigger driving LineSidebar selection smoothly as the user scrolls
+  // Single rAF-throttled passive scroll reader driving both continuous parallax
+  // and LineSidebar selection directly from exact live runway geometry.
   useLayoutEffect(() => {
     const runwayEl = runwayRef.current;
     if (!runwayEl || !hasScrollDrive || typeof window === "undefined") {
       return undefined;
     }
 
-    const applyProgress = (progress: number) => {
+    const applyContinuousVars = (progress: number, idx: number) => {
+      const stageEl = stageRef.current;
+      if (!stageEl) return;
+      const prefersReduced = window.matchMedia?.(
+        "(prefers-reduced-motion: reduce)"
+      ).matches;
+      const motion = computeContinuousScrollMotion(progress, count, idx);
+      stageEl.style.setProperty("--exp-progress", motion.railProgress.toFixed(4));
+      stageEl.style.setProperty("--exp-sheen-x", `${motion.sheenPercent}%`);
+      if (prefersReduced || isMobileFocusedRef.current) {
+        stageEl.style.setProperty("--exp-sidebar-drift", "0px");
+        stageEl.style.setProperty("--exp-card-drift", "0px");
+      } else {
+        stageEl.style.setProperty(
+          "--exp-sidebar-drift",
+          `${motion.sidebarDriftPx}px`
+        );
+        stageEl.style.setProperty("--exp-card-drift", `${motion.cardDriftPx}px`);
+      }
+    };
+
+    const readProgress = () => {
+      // Mantém a experiência ativa travada enquanto o card está em foco no mobile
+      // ou durante a rolagem suave de retorno à seção.
+      if (
+        isMobileFocusedRef.current ||
+        performance.now() < scrollLockUntilRef.current
+      ) {
+        return;
+      }
+      const rect = runwayEl.getBoundingClientRect();
+      const span = Math.max(1, runwayEl.offsetHeight - window.innerHeight);
+      const progress = Math.max(0, Math.min(1, -rect.top / span));
+      lastProgressRef.current = progress;
       const nextIdx = computeActiveExperienceFromProgress(progress, count);
+      applyContinuousVars(progress, Math.max(0, nextIdx));
       if (nextIdx >= 0 && nextIdx !== activeIndexRef.current) {
         activeIndexRef.current = nextIdx;
         setActiveIndex(nextIdx);
       }
     };
 
-    const ctx = gsap.context(() => {
-      ScrollTrigger.create({
-        trigger: runwayEl,
-        start: "top top",
-        end: "bottom bottom",
-        invalidateOnRefresh: true,
-        onUpdate: (self) => applyProgress(self.progress),
-        onRefresh: (self) => applyProgress(self.progress),
+    let rafId: number | null = null;
+    const scheduleRead = () => {
+      if (rafId !== null) return;
+      rafId = window.requestAnimationFrame(() => {
+        rafId = null;
+        readProgress();
       });
-    }, runwayRef);
+    };
+
+    readProgress();
+    window.addEventListener("scroll", scheduleRead, { passive: true });
+    window.addEventListener("resize", scheduleRead, { passive: true });
 
     return () => {
-      ctx.revert();
+      if (rafId !== null) window.cancelAnimationFrame(rafId);
+      window.removeEventListener("scroll", scheduleRead);
+      window.removeEventListener("resize", scheduleRead);
     };
   }, [count, hasScrollDrive]);
+
+  // Centraliza o card serenamente quando entra em foco no mobile (zera o drift contínuo)
+  useEffect(() => {
+    const stageEl = stageRef.current;
+    if (!stageEl || typeof window === "undefined") return;
+    if (isMobileFocused) {
+      stageEl.style.setProperty("--exp-sidebar-drift", "0px");
+      stageEl.style.setProperty("--exp-card-drift", "0px");
+    } else {
+      const motion = computeContinuousScrollMotion(
+        lastProgressRef.current,
+        count,
+        activeIndexRef.current
+      );
+      stageEl.style.setProperty(
+        "--exp-sidebar-drift",
+        `${motion.sidebarDriftPx}px`
+      );
+      stageEl.style.setProperty("--exp-card-drift", `${motion.cardDriftPx}px`);
+    }
+  }, [count, isMobileFocused]);
 
   const scrollRunwayToIndex = useCallback(
     (index: number, behavior: ScrollBehavior) => {
@@ -280,9 +362,148 @@ export function ExperienceSection({
     [count, scrollRunwayToIndex]
   );
 
-  const handleToggleExpand = useCallback(() => {
-    setExpanded((prev) => !prev);
+  const cancelScrollGlide = useCallback(() => {
+    if (scrollTweenRef.current) {
+      scrollTweenRef.current.kill();
+      scrollTweenRef.current = null;
+    }
   }, []);
+
+  const glideScrollTo = useCallback(
+    (targetY: number, duration = 0.68) => {
+      if (typeof window === "undefined") return;
+      cancelScrollGlide();
+      const clampedTarget = Math.max(0, Math.round(targetY));
+      const startY = window.scrollY;
+      if (Math.abs(clampedTarget - startY) <= 4) return;
+
+      const prefersReduced = window.matchMedia?.(
+        "(prefers-reduced-motion: reduce)"
+      ).matches;
+      if (prefersReduced) {
+        window.scrollTo({ top: clampedTarget, behavior: "auto" });
+        return;
+      }
+
+      const proxy = { y: startY };
+      scrollTweenRef.current = gsap.to(proxy, {
+        y: clampedTarget,
+        duration,
+        ease: "power3.inOut",
+        overwrite: "auto",
+        onUpdate: () => {
+          window.scrollTo({ top: proxy.y, behavior: "instant" });
+        },
+        onComplete: () => {
+          scrollTweenRef.current = null;
+        },
+      });
+    },
+    [cancelScrollGlide]
+  );
+
+  // Interrompe o glide automático se o usuário interagir manualmente com a rolagem
+  useEffect(() => {
+    if (typeof window === "undefined") return undefined;
+    window.addEventListener("wheel", cancelScrollGlide, { passive: true });
+    window.addEventListener("touchstart", cancelScrollGlide, { passive: true });
+    return () => {
+      window.removeEventListener("wheel", cancelScrollGlide);
+      window.removeEventListener("touchstart", cancelScrollGlide);
+      cancelScrollGlide();
+    };
+  }, [cancelScrollGlide]);
+
+  const restoreSectionScroll = useCallback(() => {
+    if (typeof window === "undefined") return;
+    const savedY = returnScrollYRef.current;
+    returnScrollYRef.current = null;
+    if (savedY === null) return;
+
+    if (Math.abs(savedY - window.scrollY) > 4) {
+      const prefersReduced = window.matchMedia?.(
+        "(prefers-reduced-motion: reduce)"
+      ).matches;
+      scrollLockUntilRef.current =
+        performance.now() + (prefersReduced ? 80 : 820);
+      glideScrollTo(savedY, 0.62);
+    }
+  }, [glideScrollTo]);
+
+  const handleCloseFocus = useCallback(
+    (restoreKeyboardFocus = false) => {
+      isMobileFocusedRef.current = false;
+      setExpanded(false);
+      if (isCompactViewportRef.current) {
+        restoreSectionScroll();
+      }
+      if (restoreKeyboardFocus) {
+        window.requestAnimationFrame(() => {
+          activeToggleRef.current?.focus({ preventScroll: true });
+        });
+      }
+    },
+    [restoreSectionScroll]
+  );
+
+  const handleToggleExpand = useCallback(() => {
+    const currentlyExpanded = expandedRef.current;
+
+    if (currentlyExpanded) {
+      handleCloseFocus(false);
+      return;
+    }
+
+    if (isCompactViewportRef.current && typeof window !== "undefined") {
+      returnScrollYRef.current = window.scrollY;
+      isMobileFocusedRef.current = true;
+      setExpanded(true);
+
+      const runwayEl = runwayRef.current;
+
+      if (runwayEl && hasScrollDrive) {
+        const rect = runwayEl.getBoundingClientRect();
+        const runwayTop = rect.top + window.scrollY;
+        const scrollableSpan = Math.max(
+          0,
+          runwayEl.offsetHeight - window.innerHeight
+        );
+        const targetY = computeMobileFocusScrollTarget(
+          window.scrollY,
+          runwayTop,
+          scrollableSpan
+        );
+        glideScrollTo(targetY, 0.68);
+      } else {
+        window.requestAnimationFrame(() => {
+          const el = enteringRef.current;
+          if (!el) return;
+          const rect = el.getBoundingClientRect();
+          const centeredTarget =
+            window.scrollY +
+            rect.top -
+            Math.max(72, (window.innerHeight - rect.height) / 2);
+          glideScrollTo(centeredTarget, 0.68);
+        });
+      }
+      return;
+    }
+
+    setExpanded(true);
+  }, [glideScrollTo, handleCloseFocus, hasScrollDrive]);
+
+  // Permite sair do foco do card com Escape no mobile (ou fechar no desktop)
+  useEffect(() => {
+    if (!expanded || typeof window === "undefined") return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        handleCloseFocus(true);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [expanded, handleCloseFocus]);
 
   const safeCurrentIndex = Math.min(stageState.currentIndex, Math.max(count - 1, 0));
   const currentItem = count > 0 ? items[safeCurrentIndex] : null;
@@ -292,10 +513,18 @@ export function ExperienceSection({
     <section
       id="experiencia"
       aria-labelledby="experiencia-heading"
+      data-mobile-focus={isMobileFocused ? "true" : "false"}
       className="relative"
     >
-      {/* Cabeçalho rola naturalmente acima do palco sticky */}
-      <div className="mx-auto w-full max-w-[1360px] px-4 pt-24 pb-8 sm:px-6 md:px-12 md:pt-32 md:pb-10">
+      {/* Cabeçalho rola naturalmente acima do palco sticky; suaviza para fora no foco mobile */}
+      <div
+        aria-hidden={isMobileFocused || undefined}
+        className={`mx-auto w-full max-w-[1360px] px-4 pt-24 pb-8 transition-[opacity,transform] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none sm:px-6 md:px-12 md:pt-32 md:pb-10 ${
+          isMobileFocused
+            ? "pointer-events-none -translate-y-4 opacity-0 duration-400"
+            : "translate-y-0 opacity-100 duration-550 delay-100"
+        }`}
+      >
         <AnimatedContent
           distance={36}
           duration={0.8}
@@ -337,34 +566,73 @@ export function ExperienceSection({
           className="relative"
         >
           <div
+            ref={stageRef}
             data-testid="experience-sticky-stage"
             className={`${
               hasScrollDrive
                 ? "sticky top-0 flex min-h-screen flex-col justify-center"
                 : "flex flex-col justify-center pb-24 md:pb-32"
-            } mx-auto w-full max-w-[1360px] px-3.5 pt-[72px] pb-10 sm:px-6 md:px-12 md:py-16`}
+            } mx-auto w-full max-w-[1360px] px-3.5 pt-[72px] pb-10 transition-[padding] duration-650 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none sm:px-6 md:px-12 md:py-16 ${
+              isMobileFocused ? "pb-8 pt-[72px]" : ""
+            }`}
           >
-            <div className="grid grid-cols-1 items-start gap-8 lg:grid-cols-12 lg:items-center lg:gap-10 xl:gap-14">
-              {/* Esquerda: Line Sidebar (React Bits) sincronizado com a rolagem */}
+            <div
+              className={`grid grid-cols-1 items-start transition-[gap] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none lg:grid-cols-12 lg:items-center lg:gap-10 xl:gap-14 ${
+                isMobileFocused
+                  ? "gap-0 duration-650 delay-40"
+                  : "gap-8 duration-550 delay-50"
+              }`}
+            >
+              {/* Esquerda: Line Sidebar + fio contínuo sincronizado pixel-a-pixel com o scroll */}
               {count > 1 && (
-                <div className="lg:col-span-4">
-                  <LineSidebar
-                    items={sidebarItems}
-                    activeIndex={activeIndex}
-                    onSelect={handleSelect}
-                    accentColor="#FAFAFA"
-                    textColor="#8E8E8E"
-                    markerColor="rgba(255, 255, 255, 0.22)"
-                    showIndex
-                    showMarker
-                    proximityRadius={110}
-                    maxShift={20}
-                    falloff="smooth"
-                  />
+                <div
+                  aria-hidden={isMobileFocused || undefined}
+                  className={`grid transition-[grid-template-rows,opacity,transform,visibility] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none lg:col-span-4 lg:visible lg:grid-rows-[1fr] lg:translate-y-0 lg:scale-100 lg:opacity-100 lg:delay-0 ${
+                    isMobileFocused
+                      ? "pointer-events-none invisible grid-rows-[0fr] -translate-y-3 scale-[0.985] opacity-0 duration-600"
+                      : "visible grid-rows-[1fr] translate-y-0 scale-100 opacity-100 duration-550 delay-75"
+                  }`}
+                >
+                  <div className="overflow-hidden lg:overflow-visible">
+                    <div
+                      className="relative pl-4 sm:pl-5 transition-transform duration-150 ease-out will-change-transform motion-reduce:transform-none"
+                      style={{
+                        transform:
+                          "translate3d(0, var(--exp-sidebar-drift, 0px), 0)",
+                      }}
+                    >
+                      {/* Fio vertical editorial contínuo: responde a cada pixel de rolagem entre os marcos */}
+                      <div
+                        aria-hidden="true"
+                        className="pointer-events-none absolute top-4 bottom-4 left-0 w-px bg-white/[0.08] sm:top-5 sm:bottom-5"
+                      >
+                        <div
+                          className="h-full w-full origin-top bg-[linear-gradient(to_bottom,rgba(255,255,255,0.22),rgba(250,250,250,0.82))] will-change-transform"
+                          style={{
+                            transform: "scaleY(var(--exp-progress, 0))",
+                          }}
+                        />
+                      </div>
+
+                      <LineSidebar
+                        items={sidebarItems}
+                        activeIndex={activeIndex}
+                        onSelect={handleSelect}
+                        accentColor="#FAFAFA"
+                        textColor="#8E8E8E"
+                        markerColor="rgba(255, 255, 255, 0.22)"
+                        showIndex
+                        showMarker
+                        proximityRadius={110}
+                        maxShift={20}
+                        falloff="smooth"
+                      />
+                    </div>
+                  </div>
                 </div>
               )}
 
-              {/* Direita: apenas um card visível por vez com crossfade sobreposto suave */}
+              {/* Direita: apenas um card visível por vez com leve paralaxe contínua e crossfade suave */}
               <div
                 className={
                   count > 1
@@ -372,7 +640,31 @@ export function ExperienceSection({
                     : "max-w-3xl lg:col-span-8"
                 }
               >
-                <div className="relative">
+                <div
+                  className="relative transition-transform duration-200 ease-out will-change-transform motion-reduce:transform-none"
+                  style={{
+                    transform:
+                      "translate3d(0, var(--exp-card-drift, 0px), 0)",
+                  }}
+                >
+                  {/* Reflexo sutil contínuo viajando horizontalmente conforme o progresso da rolagem */}
+                  {hasScrollDrive && !isMobileFocused && (
+                    <div
+                      aria-hidden="true"
+                      className="pointer-events-none absolute inset-x-0 -top-px z-20 h-px overflow-hidden opacity-75"
+                    >
+                      <div
+                        className="flex h-full w-full justify-center will-change-transform"
+                        style={{
+                          transform:
+                            "translate3d(calc((var(--exp-progress, 0) - 0.5) * 68%), 0, 0)",
+                        }}
+                      >
+                        <div className="h-full w-28 bg-[linear-gradient(to_right,transparent,rgba(250,250,250,0.58),transparent)]" />
+                      </div>
+                    </div>
+                  )}
+
                   {exitingSnapshot && (
                     <div
                       key={`exit-${exitingSnapshot.token}`}
@@ -399,7 +691,10 @@ export function ExperienceSection({
                         item={currentItem}
                         index={safeCurrentIndex}
                         isExpanded={expanded}
+                        isFocused={isMobileFocused}
                         onToggle={handleToggleExpand}
+                        onClose={() => handleCloseFocus(true)}
+                        toggleRef={activeToggleRef}
                       />
                     </div>
                   )}

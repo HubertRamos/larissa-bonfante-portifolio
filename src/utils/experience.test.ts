@@ -4,8 +4,10 @@ import { experienceList } from "../data/experience/index.ts";
 import {
   buildExperienceItems,
   computeActiveExperienceFromProgress,
+  computeContinuousScrollMotion,
   computeExperienceRunwayVh,
   computeExperienceScrollProgressForIndex,
+  computeMobileFocusScrollTarget,
   computeMobileVisiblePanelRange,
   computePanelFlexWeight,
   computeTimelineFillFromProgress,
@@ -84,9 +86,9 @@ test("buildExperienceItems indexes dynamically and strips blank optional fields"
 test("scroll runway height scales proportionally and disables lock for 0 or 1 item", () => {
   assert.equal(computeExperienceRunwayVh(0), 0);
   assert.equal(computeExperienceRunwayVh(1), 0);
-  assert.equal(computeExperienceRunwayVh(2), 172);
-  assert.equal(computeExperienceRunwayVh(4), 316);
-  assert.ok(computeExperienceRunwayVh(12) <= 620);
+  assert.equal(computeExperienceRunwayVh(2), 158);
+  assert.equal(computeExperienceRunwayVh(4), 274);
+  assert.ok(computeExperienceRunwayVh(12) <= 540);
 });
 
 test("scroll progress maps symmetrically forward and backward across counts", () => {
@@ -186,5 +188,31 @@ test("computeVerticalActiveIndex tracks reading focus against measured marker ce
   assert.equal(computeVerticalActiveIndex(centers, 300), 1);
   assert.equal(computeVerticalActiveIndex(centers, 600), 2);
   assert.equal(computeVerticalActiveIndex(centers, 950), 3);
+});
+
+test("computeMobileFocusScrollTarget clamps cleanly inside the runway without unnecessary jumps", () => {
+  assert.equal(computeMobileFocusScrollTarget(600, 1000, 1600), 1000);
+  assert.equal(computeMobileFocusScrollTarget(1450.4, 1000, 1600), 1450);
+  assert.equal(computeMobileFocusScrollTarget(2950, 1000, 1600), 2600);
+  assert.equal(computeMobileFocusScrollTarget(500, 900, 0), 900);
+  assert.equal(computeMobileFocusScrollTarget(NaN, 800, 1200), 800);
+});
+
+test("computeContinuousScrollMotion delivers smooth continuous feedback between discrete stops", () => {
+  const single = computeContinuousScrollMotion(0.5, 1, 0);
+  assert.equal(single.railProgress, 1);
+  assert.equal(single.cardDriftPx, 0);
+
+  const start = computeContinuousScrollMotion(0, 4, 0);
+  const midWithinFirst = computeContinuousScrollMotion(0.14, 4, 0);
+  const end = computeContinuousScrollMotion(1, 4, 3);
+
+  assert.equal(start.railProgress, 0);
+  assert.equal(end.railProgress, 1);
+  assert.ok(midWithinFirst.railProgress > start.railProgress);
+  assert.ok(midWithinFirst.cardDriftPx < start.cardDriftPx);
+  assert.ok(midWithinFirst.sidebarDriftPx < start.sidebarDriftPx);
+  assert.ok(end.cardDriftPx < midWithinFirst.cardDriftPx);
+  assert.ok(end.sheenPercent > start.sheenPercent);
 });
 

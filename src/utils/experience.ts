@@ -100,8 +100,8 @@ function clamp(value: number, min: number, max: number): number {
  */
 export function computeExperienceRunwayVh(count: number): number {
   if (count <= 1) return 0;
-  // ~72vh per transition gives unhurried scroll rhythm without trapping the user
-  return Math.min(620, Math.round(100 + (count - 1) * 72));
+  // ~58vh per transition keeps scroll rhythm fluid and alive without trapping the user
+  return Math.min(540, Math.round(100 + (count - 1) * 58));
 }
 
 /**
@@ -284,5 +284,69 @@ export function computeVerticalActiveIndex(
     }
   }
   return active;
+}
+
+/**
+ * Computes the scroll Y target when entering in-flow mobile card focus so the
+ * sticky stage sits cleanly in view without peeking the section heading above it.
+ * If the user is already inside the runway, preserves their current scrollY.
+ */
+export function computeMobileFocusScrollTarget(
+  currentScrollY: number,
+  runwayTop: number,
+  scrollableSpan: number
+): number {
+  const safeCurrent = Number.isFinite(currentScrollY) ? currentScrollY : 0;
+  const safeTop = Number.isFinite(runwayTop) ? runwayTop : 0;
+  const safeSpan = Number.isFinite(scrollableSpan)
+    ? Math.max(0, scrollableSpan)
+    : 0;
+  if (safeSpan <= 0) return Math.round(safeTop);
+  return Math.round(clamp(safeCurrent, safeTop, safeTop + safeSpan));
+}
+
+export interface ContinuousScrollMotion {
+  /** Progresso contínuo normalizado (0..1) ao longo da seção. */
+  railProgress: number;
+  /** Deslocamento vertical contínuo sutil (px) da lista lateral. */
+  sidebarDriftPx: number;
+  /** Deslocamento vertical contínuo sutil (px) do card combinando profundidade global e micro-movimento local. */
+  cardDriftPx: number;
+  /** Posição horizontal percentual (0..100) do brilho sutil ao longo dos filetes do palco. */
+  sheenPercent: number;
+}
+
+/**
+ * Converte o progresso contínuo (0..1) de uma seção sticky em deslocamentos sutis
+ * de paralaxe e preenchimento, garantindo sensação constante de rolagem viva
+ * mesmo entre os marcos discretos de troca de experiência.
+ */
+export function computeContinuousScrollMotion(
+  progress: number,
+  count: number,
+  activeIndex: number
+): ContinuousScrollMotion {
+  if (count <= 1) {
+    return {
+      railProgress: count === 1 ? 1 : 0,
+      sidebarDriftPx: 0,
+      cardDriftPx: 0,
+      sheenPercent: 50,
+    };
+  }
+
+  const p = clamp(progress, 0, 1);
+  const centered = p * 2 - 1; // -1..1
+  const safeActive = clamp(activeIndex, 0, count - 1);
+  const continuousIndex = p * (count - 1);
+  const localDelta = clamp(continuousIndex - safeActive, -0.65, 0.65);
+
+  return {
+    railProgress: p,
+    // Leve deslocamento contínuo acompanhando o sentido natural do scroll
+    sidebarDriftPx: Number((-centered * 16).toFixed(2)),
+    cardDriftPx: Number((-centered * 22 - localDelta * 12).toFixed(2)),
+    sheenPercent: Number((18 + p * 64).toFixed(2)),
+  };
 }
 

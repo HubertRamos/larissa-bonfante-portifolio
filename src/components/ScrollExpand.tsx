@@ -114,6 +114,8 @@ export const ScrollExpand = forwardRef<ScrollExpandHandle, ScrollExpandProps>(
     let stageH = scrollEl.clientHeight;
     let targetProgress = 0;
     let currentProgress = 0;
+    let targetHoldDrift = 0;
+    let currentHoldDrift = 0;
     let rafId: number | null = null;
     let lastTimestamp = performance.now();
 
@@ -157,17 +159,21 @@ export const ScrollExpand = forwardRef<ScrollExpandHandle, ScrollExpandProps>(
     const readTargetProgress = () => {
       const expandSpan = Math.max(240, stageH * scrollDistance);
       targetProgress = clamp(scrollEl.scrollTop / expandSpan, 0, 1);
+      const overflowSpan = Math.max(180, stageH * Math.max(0.28, holdDistance + 0.35));
+      targetHoldDrift = clamp((scrollEl.scrollTop - expandSpan) / overflowSpan, 0, 1);
     };
 
-    const applyFrame = (rawProgress: number) => {
+    const applyFrame = (rawProgress: number, rawHoldDrift = 0) => {
       const p = clamp(rawProgress, 0, 1);
+      const hold = clamp(rawHoldDrift, 0, 1);
       const eased = easeOutCubic(p);
       const { endW, endH, startW, startH } = computeLayout();
 
       const width = lerp(startW, endW, eased);
       const height = lerp(startH, endH, eased);
       const radius = lerp(startRadius, endRadius, eased);
-      const zoom = lerp(mediaZoom, 1, eased);
+      const zoom = lerp(mediaZoom, 1, eased) + hold * 0.035;
+      const driftY = hold * -22;
 
       // Grow sticky stage height smoothly when proportional expanded Y exceeds viewport height
       stageEl.style.height = `${Math.max(stageH, height)}px`;
@@ -176,7 +182,7 @@ export const ScrollExpand = forwardRef<ScrollExpandHandle, ScrollExpandProps>(
       frameEl.style.height = `${height}px`;
       frameEl.style.borderRadius = `${radius}px`;
 
-      mediaEl.style.transform = `scale(${zoom})`;
+      mediaEl.style.transform = `translate3d(0, ${driftY.toFixed(2)}px, 0) scale(${zoom.toFixed(4)})`;
 
       if (scrimEl) {
         // Keep headline legible at rest and soften scrim smoothly on expansion
@@ -226,18 +232,24 @@ export const ScrollExpand = forwardRef<ScrollExpandHandle, ScrollExpandProps>(
 
       if (prefersReducedMotion || smoothing <= 0) {
         currentProgress = targetProgress;
+        currentHoldDrift = targetHoldDrift;
       } else {
         const factor = 1 - Math.exp(-dt / smoothing);
         currentProgress = lerp(currentProgress, targetProgress, factor);
+        currentHoldDrift = lerp(currentHoldDrift, targetHoldDrift, factor);
       }
 
-      applyFrame(currentProgress);
+      applyFrame(currentProgress, currentHoldDrift);
 
-      if (Math.abs(targetProgress - currentProgress) > 0.0008) {
+      if (
+        Math.abs(targetProgress - currentProgress) > 0.0008 ||
+        Math.abs(targetHoldDrift - currentHoldDrift) > 0.0008
+      ) {
         rafId = requestAnimationFrame(tick);
       } else {
         currentProgress = targetProgress;
-        applyFrame(currentProgress);
+        currentHoldDrift = targetHoldDrift;
+        applyFrame(currentProgress, currentHoldDrift);
         rafId = null;
       }
     };
@@ -253,7 +265,8 @@ export const ScrollExpand = forwardRef<ScrollExpandHandle, ScrollExpandProps>(
       readTargetProgress();
       if (prefersReducedMotion || smoothing <= 0) {
         currentProgress = targetProgress;
-        applyFrame(currentProgress);
+        currentHoldDrift = targetHoldDrift;
+        applyFrame(currentProgress, currentHoldDrift);
       } else {
         scheduleTick();
       }
@@ -263,7 +276,7 @@ export const ScrollExpand = forwardRef<ScrollExpandHandle, ScrollExpandProps>(
       if (mediaEl.naturalWidth > 0 && mediaEl.naturalHeight > 0) {
         aspectRef.current = mediaEl.naturalWidth / mediaEl.naturalHeight;
         updateTrackMetrics();
-        applyFrame(currentProgress);
+        applyFrame(currentProgress, currentHoldDrift);
       }
     };
 
@@ -276,12 +289,13 @@ export const ScrollExpand = forwardRef<ScrollExpandHandle, ScrollExpandProps>(
     updateTrackMetrics();
     readTargetProgress();
     currentProgress = targetProgress;
-    applyFrame(currentProgress);
+    currentHoldDrift = targetHoldDrift;
+    applyFrame(currentProgress, currentHoldDrift);
 
     const resizeObserver = new ResizeObserver(() => {
       updateTrackMetrics();
       readTargetProgress();
-      applyFrame(currentProgress);
+      applyFrame(currentProgress, currentHoldDrift);
     });
     resizeObserver.observe(scrollEl);
 
