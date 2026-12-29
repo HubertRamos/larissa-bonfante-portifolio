@@ -16,6 +16,7 @@ import {
   computeExperienceScrollProgressForIndex,
   computeMobileFocusScrollTarget,
   extractPeriodHeadline,
+  stepScrollMomentum,
 } from "../utils/experience";
 import { AnimatedContent } from "./AnimatedContent";
 import { LineSidebar, type LineSidebarItem } from "./LineSidebar";
@@ -69,6 +70,7 @@ export function ExperienceSection({
   const isCompactViewportRef = useRef(false);
   const isMobileFocusedRef = useRef(false);
   const lastProgressRef = useRef(0);
+  const momentumStateRef = useRef({ current: 0, velocity: 0 });
   const returnScrollYRef = useRef<number | null>(null);
   const scrollLockUntilRef = useRef(0);
   const scrollTweenRef = useRef<gsap.core.Tween | null>(null);
@@ -228,23 +230,44 @@ export function ExperienceSection({
     }
   }, [count, stageState.token]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Single rAF-throttled passive scroll reader driving both continuous parallax
-  // and LineSidebar selection directly from exact live runway geometry.
+  // Motor de física com inércia customizada (mola criticamente amortecida via rAF)
+  // para sensação contínua, fluida e natural sem bloquear a rolagem nativa.
   useLayoutEffect(() => {
     const runwayEl = runwayRef.current;
     if (!runwayEl || !hasScrollDrive || typeof window === "undefined") {
       return undefined;
     }
 
-    const applyContinuousVars = (progress: number, idx: number) => {
+    const readTargetProgress = () => {
+      const rect = runwayEl.getBoundingClientRect();
+      const span = Math.max(1, runwayEl.offsetHeight - window.innerHeight);
+      return Math.max(0, Math.min(1, -rect.top / span));
+    };
+
+    const applyContinuousVars = (
+      railProgress: number,
+      springProgress: number,
+      idx: number,
+      velocity: number
+    ) => {
       const stageEl = stageRef.current;
       if (!stageEl) return;
       const prefersReduced = window.matchMedia?.(
         "(prefers-reduced-motion: reduce)"
       ).matches;
-      const motion = computeContinuousScrollMotion(progress, count, idx);
-      stageEl.style.setProperty("--exp-progress", motion.railProgress.toFixed(4));
+      const motion = computeContinuousScrollMotion(
+        springProgress,
+        count,
+        idx,
+        prefersReduced ? 0 : velocity
+      );
+      // A barra de progresso acompanha o scroll real 1:1 para manter movimento proporcional ao restante da página
+      stageEl.style.setProperty("--exp-progress", railProgress.toFixed(4));
       stageEl.style.setProperty("--exp-sheen-x", `${motion.sheenPercent}%`);
+      stageEl.style.setProperty(
+        "--exp-velocity-glow",
+        motion.velocityGlow.toFixed(3)
+      );
       if (prefersReduced || isMobileFocusedRef.current) {
         stageEl.style.setProperty("--exp-sidebar-drift", "0px");
         stageEl.style.setProperty("--exp-card-drift", "0px");
@@ -257,65 +280,130 @@ export function ExperienceSection({
       }
     };
 
-    const readProgress = () => {
-      // Mantém a experiência ativa travada enquanto o card está em foco no mobile
-      // ou durante a rolagem suave de retorno à seção.
+    const syncSelectionFromProgress = (progress: number) => {
+      const nextIdx = computeActiveExperienceFromProgress(progress, count);
+      if (nextIdx >= 0 && nextIdx !== activeIndexRef.current) {
+        activeIndexRef.current = nextIdx;
+        setActiveIndex(nextIdx);
+      }
+      return Math.max(0, nextIdx);
+    };
+
+    let targetProgress = readTargetProgress();
+    // Inicializa exatamente no ponto atual da rolagem sem salto inicial
+    momentumStateRef.current = { current: targetProgress, velocity: 0 };
+    lastProgressRef.current = targetProgress;
+    applyContinuousVars(
+      targetProgress,
+      targetProgress,
+      syncSelectionFromProgress(targetProgress),
+      0
+    );
+
+    let rafId: number | null = null;
+    let lastTimestamp = performance.now();
+
+    const tick = (now: number) => {
+      if (
+        isMobileFocusedRef.current ||
+        performance.now() < scrollLockUntilRef.current
+      ) {
+        rafId = null;
+        return;
+      }
+
+      const dtSeconds = Math.min(0.05, Math.max(0.001, (now - lastTimestamp) / 1000));
+      lastTimestamp = now;
+
+      const prefersReduced = window.matchMedia?.(
+        "(prefers-reduced-motion: reduce)"
+      ).matches;
+
+      if (prefersReduced) {
+        momentumStateRef.current = { current: targetProgress, velocity: 0 };
+        lastProgressRef.current = targetProgress;
+        const idx = syncSelectionFromProgress(targetProgress);
+        applyContinuousVars(targetProgress, targetProgress, idx, 0);
+        rafId = null;
+        return;
+      }
+
+      const step = stepScrollMomentum(
+        momentumStateRef.current,
+        targetProgress,
+        dtSeconds,
+        {
+          stiffness: 195,
+          damping: Math.sqrt(195) * 2.02,
+          epsilon: 0.00015,
+        }
+      );
+
+      momentumStateRef.current = {
+        current: step.current,
+        velocity: step.velocity,
+      };
+      lastProgressRef.current = targetProgress;
+
+      const idx = syncSelectionFromProgress(targetProgress);
+      applyContinuousVars(targetProgress, step.current, idx, step.velocity);
+
+      if (!step.settled) {
+        rafId = window.requestAnimationFrame(tick);
+      } else {
+        rafId = null;
+      }
+    };
+
+    const startMomentumLoop = () => {
       if (
         isMobileFocusedRef.current ||
         performance.now() < scrollLockUntilRef.current
       ) {
         return;
       }
-      const rect = runwayEl.getBoundingClientRect();
-      const span = Math.max(1, runwayEl.offsetHeight - window.innerHeight);
-      const progress = Math.max(0, Math.min(1, -rect.top / span));
-      lastProgressRef.current = progress;
-      const nextIdx = computeActiveExperienceFromProgress(progress, count);
-      applyContinuousVars(progress, Math.max(0, nextIdx));
-      if (nextIdx >= 0 && nextIdx !== activeIndexRef.current) {
-        activeIndexRef.current = nextIdx;
-        setActiveIndex(nextIdx);
+      targetProgress = readTargetProgress();
+      if (rafId === null) {
+        lastTimestamp = performance.now();
+        rafId = window.requestAnimationFrame(tick);
       }
     };
 
-    let rafId: number | null = null;
-    const scheduleRead = () => {
-      if (rafId !== null) return;
-      rafId = window.requestAnimationFrame(() => {
-        rafId = null;
-        readProgress();
-      });
-    };
-
-    readProgress();
-    window.addEventListener("scroll", scheduleRead, { passive: true });
-    window.addEventListener("resize", scheduleRead, { passive: true });
+    window.addEventListener("scroll", startMomentumLoop, { passive: true });
+    window.addEventListener("resize", startMomentumLoop, { passive: true });
 
     return () => {
       if (rafId !== null) window.cancelAnimationFrame(rafId);
-      window.removeEventListener("scroll", scheduleRead);
-      window.removeEventListener("resize", scheduleRead);
+      window.removeEventListener("scroll", startMomentumLoop);
+      window.removeEventListener("resize", startMomentumLoop);
     };
   }, [count, hasScrollDrive]);
 
-  // Centraliza o card serenamente quando entra em foco no mobile (zera o drift contínuo)
+  // Centraliza o card serenamente quando entra em foco no mobile (zera o drift e a velocidade)
   useEffect(() => {
     const stageEl = stageRef.current;
     if (!stageEl || typeof window === "undefined") return;
     if (isMobileFocused) {
+      momentumStateRef.current.velocity = 0;
       stageEl.style.setProperty("--exp-sidebar-drift", "0px");
       stageEl.style.setProperty("--exp-card-drift", "0px");
+      stageEl.style.setProperty("--exp-velocity-glow", "0.48");
     } else {
       const motion = computeContinuousScrollMotion(
         lastProgressRef.current,
         count,
-        activeIndexRef.current
+        activeIndexRef.current,
+        0
       );
       stageEl.style.setProperty(
         "--exp-sidebar-drift",
         `${motion.sidebarDriftPx}px`
       );
       stageEl.style.setProperty("--exp-card-drift", `${motion.cardDriftPx}px`);
+      stageEl.style.setProperty(
+        "--exp-velocity-glow",
+        motion.velocityGlow.toFixed(3)
+      );
     }
   }, [count, isMobileFocused]);
 
@@ -595,21 +683,22 @@ export function ExperienceSection({
                 >
                   <div className="overflow-hidden lg:overflow-visible">
                     <div
-                      className="relative pl-4 sm:pl-5 transition-transform duration-150 ease-out will-change-transform motion-reduce:transform-none"
+                      className="relative pl-4 sm:pl-5 will-change-transform motion-reduce:transform-none"
                       style={{
                         transform:
                           "translate3d(0, var(--exp-sidebar-drift, 0px), 0)",
                       }}
                     >
-                      {/* Fio vertical editorial contínuo: responde a cada pixel de rolagem entre os marcos */}
+                      {/* Fio vertical editorial contínuo: responde com inércia real entre os marcos */}
                       <div
                         aria-hidden="true"
                         className="pointer-events-none absolute top-4 bottom-4 left-0 w-px bg-white/[0.08] sm:top-5 sm:bottom-5"
                       >
                         <div
-                          className="h-full w-full origin-top bg-[linear-gradient(to_bottom,rgba(255,255,255,0.22),rgba(250,250,250,0.82))] will-change-transform"
+                          className="h-full w-full origin-top bg-[linear-gradient(to_bottom,rgba(255,255,255,0.22),rgba(250,250,250,0.88))] will-change-[transform,opacity]"
                           style={{
                             transform: "scaleY(var(--exp-progress, 0))",
+                            opacity: "var(--exp-velocity-glow, 0.55)",
                           }}
                         />
                       </div>
@@ -641,17 +730,18 @@ export function ExperienceSection({
                 }
               >
                 <div
-                  className="relative transition-transform duration-200 ease-out will-change-transform motion-reduce:transform-none"
+                  className="relative will-change-transform motion-reduce:transform-none"
                   style={{
                     transform:
                       "translate3d(0, var(--exp-card-drift, 0px), 0)",
                   }}
                 >
-                  {/* Reflexo sutil contínuo viajando horizontalmente conforme o progresso da rolagem */}
+                  {/* Reflexo sutil contínuo viajando horizontalmente conforme a inércia da rolagem */}
                   {hasScrollDrive && !isMobileFocused && (
                     <div
                       aria-hidden="true"
-                      className="pointer-events-none absolute inset-x-0 -top-px z-20 h-px overflow-hidden opacity-75"
+                      className="pointer-events-none absolute inset-x-0 -top-px z-20 h-px overflow-hidden"
+                      style={{ opacity: "var(--exp-velocity-glow, 0.55)" }}
                     >
                       <div
                         className="flex h-full w-full justify-center will-change-transform"

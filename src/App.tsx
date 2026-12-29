@@ -9,6 +9,7 @@ import { EducationSection } from "./components/EducationSection";
 import { ContactSection } from "./components/ContactSection";
 import { Footer } from "./components/Footer";
 import { Particles } from "./components/Particles";
+import { ScrollToTopButton } from "./components/ScrollToTopButton";
 import { portfolioData } from "./data/portfolioData";
 import { hasConfiguredUrl } from "./utils/portfolio";
 
@@ -169,6 +170,8 @@ export default function App() {
           </div>
         </div>
       </main>
+
+      <ScrollToTopButton />
     </div>
   );
 }

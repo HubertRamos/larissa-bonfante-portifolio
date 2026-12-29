@@ -314,17 +314,86 @@ export interface ContinuousScrollMotion {
   cardDriftPx: number;
   /** Posição horizontal percentual (0..100) do brilho sutil ao longo dos filetes do palco. */
   sheenPercent: number;
+  /** Intensidade normalizada (0.45..0.95) do brilho/fio reagindo suavemente à velocidade de rolagem. */
+  velocityGlow: number;
+}
+
+export interface ScrollMomentumState {
+  current: number;
+  velocity: number;
+}
+
+export interface ScrollMomentumStep extends ScrollMomentumState {
+  settled: boolean;
+}
+
+/**
+ * Integrador físico de mola criticamente amortecida (semi-implícito) para
+ * momentum scrolling independente da taxa de quadros. Entrega aceleração
+ * natural, desaceleração fluida e zero overshoot.
+ */
+export function stepScrollMomentum(
+  state: ScrollMomentumState,
+  target: number,
+  dtSeconds: number,
+  options?: {
+    stiffness?: number;
+    damping?: number;
+    epsilon?: number;
+  }
+): ScrollMomentumStep {
+  const safeCurrent = Number.isFinite(state.current)
+    ? clamp(state.current, 0, 1)
+    : 0;
+  const safeVelocity = Number.isFinite(state.velocity) ? state.velocity : 0;
+  const safeTarget = clamp(target, 0, 1);
+  const dt = clamp(dtSeconds, 0.001, 0.05);
+  const stiffness = options?.stiffness ?? 68;
+  // Ligeiramente acima do amortecimento crítico (2 * sqrt(k)) para assentamento aveludado sem rebote
+  const damping = options?.damping ?? Math.sqrt(stiffness) * 2.15;
+  const epsilon = options?.epsilon ?? 0.00012;
+
+  const displacement = safeTarget - safeCurrent;
+  const acceleration = displacement * stiffness - safeVelocity * damping;
+  let nextVelocity = safeVelocity + acceleration * dt;
+  let nextCurrent = safeCurrent + nextVelocity * dt;
+
+  if (nextCurrent < 0) {
+    nextCurrent = 0;
+    nextVelocity = 0;
+  } else if (nextCurrent > 1) {
+    nextCurrent = 1;
+    nextVelocity = 0;
+  }
+
+  const settled =
+    Math.abs(safeTarget - nextCurrent) < epsilon &&
+    Math.abs(nextVelocity) < epsilon;
+
+  if (settled) {
+    return {
+      current: safeTarget,
+      velocity: 0,
+      settled: true,
+    };
+  }
+
+  return {
+    current: nextCurrent,
+    velocity: nextVelocity,
+    settled: false,
+  };
 }
 
 /**
  * Converte o progresso contínuo (0..1) de uma seção sticky em deslocamentos sutis
- * de paralaxe e preenchimento, garantindo sensação constante de rolagem viva
- * mesmo entre os marcos discretos de troca de experiência.
+ * de paralaxe e preenchimento, com resposta orgânica à velocidade da inércia.
  */
 export function computeContinuousScrollMotion(
   progress: number,
   count: number,
-  activeIndex: number
+  activeIndex: number,
+  velocity = 0
 ): ContinuousScrollMotion {
   if (count <= 1) {
     return {
@@ -332,6 +401,7 @@ export function computeContinuousScrollMotion(
       sidebarDriftPx: 0,
       cardDriftPx: 0,
       sheenPercent: 50,
+      velocityGlow: 0.55,
     };
   }
 
@@ -340,13 +410,18 @@ export function computeContinuousScrollMotion(
   const safeActive = clamp(activeIndex, 0, count - 1);
   const continuousIndex = p * (count - 1);
   const localDelta = clamp(continuousIndex - safeActive, -0.65, 0.65);
+  const safeVel = Number.isFinite(velocity) ? clamp(velocity, -2.5, 2.5) : 0;
+  // Atraso sutil proporcional à inércia (dá sensação física de peso e fluidez)
+  const inertiaLag = clamp(safeVel * 7.5, -10, 10);
+  const speedRatio = clamp(Math.abs(safeVel) / 1.4, 0, 1);
 
   return {
     railProgress: p,
-    // Leve deslocamento contínuo acompanhando o sentido natural do scroll
-    sidebarDriftPx: Number((-centered * 16).toFixed(2)),
-    cardDriftPx: Number((-centered * 22 - localDelta * 12).toFixed(2)),
+    sidebarDriftPx: Number((-centered * 16 + inertiaLag * 0.55).toFixed(2)),
+    cardDriftPx: Number(
+      (-centered * 22 - localDelta * 12 + inertiaLag).toFixed(2)
+    ),
     sheenPercent: Number((18 + p * 64).toFixed(2)),
+    velocityGlow: Number((0.48 + speedRatio * 0.47).toFixed(3)),
   };
 }
-

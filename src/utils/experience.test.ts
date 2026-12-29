@@ -19,6 +19,7 @@ import {
   formatExperiencePeriod,
   getNextExperienceIndex,
   hasSafeExperienceImage,
+  stepScrollMomentum,
 } from "./experience.ts";
 
 test("experience registry exposes valid records with auto-generated indices", () => {
@@ -214,5 +215,41 @@ test("computeContinuousScrollMotion delivers smooth continuous feedback between 
   assert.ok(midWithinFirst.sidebarDriftPx < start.sidebarDriftPx);
   assert.ok(end.cardDriftPx < midWithinFirst.cardDriftPx);
   assert.ok(end.sheenPercent > start.sheenPercent);
+
+  const resting = computeContinuousScrollMotion(0.5, 4, 2, 0);
+  const moving = computeContinuousScrollMotion(0.5, 4, 2, 1.2);
+  assert.ok(moving.velocityGlow > resting.velocityGlow);
+  assert.ok(moving.cardDriftPx > resting.cardDriftPx);
 });
+
+test("stepScrollMomentum converges smoothly to target with zero overshoot and boundary safety", () => {
+  let state = { current: 0, velocity: 0 };
+  let settledAt = -1;
+  let maxSeen = 0;
+
+  for (let frame = 1; frame <= 180; frame += 1) {
+    const next = stepScrollMomentum(state, 0.6, 1 / 60);
+    assert.ok(next.current >= state.current - 0.00001);
+    maxSeen = Math.max(maxSeen, next.current);
+    state = { current: next.current, velocity: next.velocity };
+    if (next.settled) {
+      settledAt = frame;
+      break;
+    }
+  }
+
+  assert.ok(settledAt > 5 && settledAt <= 180);
+  assert.equal(state.current, 0.6);
+  assert.equal(state.velocity, 0);
+  assert.ok(maxSeen <= 0.601);
+
+  const clampedHigh = stepScrollMomentum({ current: 0.99, velocity: 4 }, 1, 0.05);
+  assert.ok(clampedHigh.current <= 1);
+  assert.ok(clampedHigh.current >= 0);
+
+  const clampedLow = stepScrollMomentum({ current: 0.01, velocity: -4 }, 0, 0.05);
+  assert.ok(clampedLow.current >= 0);
+  assert.ok(clampedLow.current <= 1);
+});
+
 
