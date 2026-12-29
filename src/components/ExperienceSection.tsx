@@ -74,7 +74,7 @@ export function ExperienceSection({
   const returnScrollYRef = useRef<number | null>(null);
   const scrollLockUntilRef = useRef(0);
   const scrollTweenRef = useRef<gsap.core.Tween | null>(null);
-  const tokenRef = useRef(0);
+  const programmaticTargetRef = useRef<number | null>(null);
 
   expandedRef.current = expanded;
   isCompactViewportRef.current = isCompactViewport;
@@ -123,28 +123,30 @@ export function ExperienceSection({
       const clamped = count - 1;
       activeIndexRef.current = clamped;
       setActiveIndex(clamped);
-      setStageState({
+      setStageState((prev) => ({
         currentIndex: clamped,
         direction: 1,
-        token: ++tokenRef.current,
+        token: prev.token + 1,
         exiting: null,
-      });
+      }));
     }
   }, [count]);
 
-  // Transição suave sobreposta (crossfade + deslize leve) quando o card ativo muda
+  // Transição suave sobreposta (crossfade + deslize direcional) quando o card ativo muda
   useEffect(() => {
     if (count === 0) return;
+
+    const prefersReduced =
+      typeof window !== "undefined" &&
+      window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+
+    const wasExpanded = expandedRef.current;
 
     setStageState((prev) => {
       if (prev.currentIndex === activeIndex) return prev;
 
       const direction: 1 | -1 = activeIndex > prev.currentIndex ? 1 : -1;
-      const nextToken = ++tokenRef.current;
-
-      const prefersReduced =
-        typeof window !== "undefined" &&
-        window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+      const nextToken = prev.token + 1;
 
       if (prefersReduced) {
         return {
@@ -164,7 +166,7 @@ export function ExperienceSection({
           ? {
               item: exitingItem,
               index: prev.currentIndex,
-              wasExpanded: expandedRef.current,
+              wasExpanded,
               direction,
               token: nextToken,
             }
@@ -175,16 +177,16 @@ export function ExperienceSection({
     setExpanded(false);
   }, [activeIndex, count, items]);
 
-  // Executa a animação de entrada e saída em paralelo sem cortes bruscos
+  // Executa a animação direcional sincronizada sem flash inicial ou salto de altura
   useLayoutEffect(() => {
     if (count === 0 || stageState.token === 0 || typeof window === "undefined") {
-      return;
+      return undefined;
     }
 
     const prefersReduced = window.matchMedia?.(
       "(prefers-reduced-motion: reduce)"
     ).matches;
-    if (prefersReduced) return;
+    if (prefersReduced) return undefined;
 
     const enterEl = enteringRef.current;
     const exitEl = exitingRef.current;
@@ -197,10 +199,10 @@ export function ExperienceSection({
         { opacity: 1, y: 0, scale: 1 },
         {
           opacity: 0,
-          y: -direction * 14,
-          scale: 0.99,
-          duration: 0.52,
-          ease: "power2.inOut",
+          y: -direction * 18,
+          scale: 0.985,
+          duration: 0.2,
+          ease: "power2.in",
           onComplete: () => {
             setStageState((prev) =>
               prev.exiting && prev.exiting.token === token
@@ -216,18 +218,23 @@ export function ExperienceSection({
       gsap.killTweensOf(enterEl);
       gsap.fromTo(
         enterEl,
-        { opacity: 0, y: direction * 20, scale: 0.992 },
+        { opacity: 0, y: direction * 20, scale: 0.988 },
         {
           opacity: 1,
           y: 0,
           scale: 1,
-          duration: 0.85,
-          delay: exitEl ? 0.14 : 0,
-          ease: "power2.out",
+          duration: 0.38,
+          delay: exitEl ? 0.19 : 0,
+          ease: "power3.out",
           clearProps: "transform,opacity",
         }
       );
     }
+
+    return () => {
+      if (exitEl) gsap.killTweensOf(exitEl);
+      if (enterEl) gsap.killTweensOf(enterEl);
+    };
   }, [count, stageState.token]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Motor de física com inércia customizada (mola criticamente amortecida via rAF)
@@ -281,6 +288,9 @@ export function ExperienceSection({
     };
 
     const syncSelectionFromProgress = (progress: number) => {
+      if (programmaticTargetRef.current !== null) {
+        return programmaticTargetRef.current;
+      }
       const nextIdx = computeActiveExperienceFromProgress(progress, count);
       if (nextIdx >= 0 && nextIdx !== activeIndexRef.current) {
         activeIndexRef.current = nextIdx;
@@ -407,50 +417,8 @@ export function ExperienceSection({
     }
   }, [count, isMobileFocused]);
 
-  const scrollRunwayToIndex = useCallback(
-    (index: number, behavior: ScrollBehavior) => {
-      const runwayEl = runwayRef.current;
-      if (!runwayEl || !hasScrollDrive || typeof window === "undefined") return;
-
-      const rect = runwayEl.getBoundingClientRect();
-      const runwayTop = rect.top + window.scrollY;
-      const scrollableSpan = Math.max(
-        0,
-        runwayEl.offsetHeight - window.innerHeight
-      );
-      if (scrollableSpan <= 0) return;
-
-      const targetProgress = computeExperienceScrollProgressForIndex(
-        index,
-        count
-      );
-      const targetY = runwayTop + targetProgress * scrollableSpan;
-
-      window.scrollTo({
-        top: Math.round(targetY),
-        behavior,
-      });
-    },
-    [count, hasScrollDrive]
-  );
-
-  const handleSelect = useCallback(
-    (index: number) => {
-      if (count <= 0) return;
-      const safeIdx = Math.max(0, Math.min(count - 1, index));
-      activeIndexRef.current = safeIdx;
-      setActiveIndex(safeIdx);
-      setExpanded(false);
-
-      const prefersReduced =
-        typeof window !== "undefined" &&
-        window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
-      scrollRunwayToIndex(safeIdx, prefersReduced ? "auto" : "smooth");
-    },
-    [count, scrollRunwayToIndex]
-  );
-
   const cancelScrollGlide = useCallback(() => {
+    programmaticTargetRef.current = null;
     if (scrollTweenRef.current) {
       scrollTweenRef.current.kill();
       scrollTweenRef.current = null;
@@ -458,18 +426,25 @@ export function ExperienceSection({
   }, []);
 
   const glideScrollTo = useCallback(
-    (targetY: number, duration = 0.68) => {
+    (targetY: number, duration = 0.68, onComplete?: () => void) => {
       if (typeof window === "undefined") return;
-      cancelScrollGlide();
+      if (scrollTweenRef.current) {
+        scrollTweenRef.current.kill();
+        scrollTweenRef.current = null;
+      }
       const clampedTarget = Math.max(0, Math.round(targetY));
       const startY = window.scrollY;
-      if (Math.abs(clampedTarget - startY) <= 4) return;
+      if (Math.abs(clampedTarget - startY) <= 4) {
+        onComplete?.();
+        return;
+      }
 
       const prefersReduced = window.matchMedia?.(
         "(prefers-reduced-motion: reduce)"
       ).matches;
       if (prefersReduced) {
         window.scrollTo({ top: clampedTarget, behavior: "auto" });
+        onComplete?.();
         return;
       }
 
@@ -484,10 +459,44 @@ export function ExperienceSection({
         },
         onComplete: () => {
           scrollTweenRef.current = null;
+          onComplete?.();
         },
       });
     },
-    [cancelScrollGlide]
+    []
+  );
+
+  const handleSelect = useCallback(
+    (index: number) => {
+      if (count <= 0) return;
+      const safeIdx = Math.max(0, Math.min(count - 1, index));
+      activeIndexRef.current = safeIdx;
+      setActiveIndex(safeIdx);
+      setExpanded(false);
+
+      const runwayEl = runwayRef.current;
+      if (!runwayEl || !hasScrollDrive || typeof window === "undefined") return;
+
+      const rect = runwayEl.getBoundingClientRect();
+      const runwayTop = rect.top + window.scrollY;
+      const scrollableSpan = Math.max(
+        0,
+        runwayEl.offsetHeight - window.innerHeight
+      );
+      if (scrollableSpan <= 0) return;
+
+      const targetProgress = computeExperienceScrollProgressForIndex(
+        safeIdx,
+        count
+      );
+      const targetY = runwayTop + targetProgress * scrollableSpan;
+
+      programmaticTargetRef.current = safeIdx;
+      glideScrollTo(targetY, 0.56, () => {
+        programmaticTargetRef.current = null;
+      });
+    },
+    [count, glideScrollTo, hasScrollDrive]
   );
 
   // Interrompe o glide automático se o usuário interagir manualmente com a rolagem
@@ -740,7 +749,7 @@ export function ExperienceSection({
                   {hasScrollDrive && !isMobileFocused && (
                     <div
                       aria-hidden="true"
-                      className="pointer-events-none absolute inset-x-0 -top-px z-20 h-px overflow-hidden"
+                      className="pointer-events-none absolute inset-x-6 top-0 z-20 h-px overflow-hidden"
                       style={{ opacity: "var(--exp-velocity-glow, 0.55)" }}
                     >
                       <div
@@ -755,39 +764,46 @@ export function ExperienceSection({
                     </div>
                   )}
 
-                  {exitingSnapshot && (
-                    <div
-                      key={`exit-${exitingSnapshot.token}`}
-                      ref={exitingRef}
-                      aria-hidden="true"
-                      className="pointer-events-none absolute inset-x-0 top-0 z-0 will-change-[transform,opacity]"
-                    >
-                      <ExperiencePanel
-                        item={exitingSnapshot.item}
-                        index={exitingSnapshot.index}
-                        isExpanded={exitingSnapshot.wasExpanded}
-                        onToggle={() => {}}
-                      />
-                    </div>
-                  )}
+                  <div className="grid grid-cols-1 [&>*]:[grid-area:1/1]">
+                    {exitingSnapshot && (
+                      <div
+                        key={`exit-${exitingSnapshot.token}`}
+                        ref={exitingRef}
+                        aria-hidden="true"
+                        className="pointer-events-none relative z-0 will-change-[transform,opacity]"
+                      >
+                        <ExperiencePanel
+                          item={exitingSnapshot.item}
+                          index={exitingSnapshot.index}
+                          isExpanded={exitingSnapshot.wasExpanded}
+                          onToggle={() => {}}
+                        />
+                      </div>
+                    )}
 
-                  {currentItem && (
-                    <div
-                      key={`enter-${currentItem.id}-${stageState.token}`}
-                      ref={enteringRef}
-                      className="relative z-10 will-change-[transform,opacity]"
-                    >
-                      <ExperiencePanel
-                        item={currentItem}
-                        index={safeCurrentIndex}
-                        isExpanded={expanded}
-                        isFocused={isMobileFocused}
-                        onToggle={handleToggleExpand}
-                        onClose={() => handleCloseFocus(true)}
-                        toggleRef={activeToggleRef}
-                      />
-                    </div>
-                  )}
+                    {currentItem && (
+                      <div
+                        key={`enter-${currentItem.id}-${stageState.token}`}
+                        ref={enteringRef}
+                        style={
+                          stageState.token > 0 && exitingSnapshot
+                            ? { opacity: 0 }
+                            : undefined
+                        }
+                        className="relative z-10 will-change-[transform,opacity]"
+                      >
+                        <ExperiencePanel
+                          item={currentItem}
+                          index={safeCurrentIndex}
+                          isExpanded={expanded}
+                          isFocused={isMobileFocused}
+                          onToggle={handleToggleExpand}
+                          onClose={() => handleCloseFocus(true)}
+                          toggleRef={activeToggleRef}
+                        />
+                      </div>
+                    )}
+                  </div>
                 </div>
               </div>
             </div>

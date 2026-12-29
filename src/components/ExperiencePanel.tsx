@@ -69,41 +69,39 @@ export function ExperiencePanel({
 
   const headerContent = (
     <div className="min-w-0 flex-1">
-      {/* Período em destaque tipográfico sutil + local (+ Fechar com fade/slide suave no foco mobile) */}
+      {/* Metadados no mesmo tom discreto do card de Contato (+ botão Fechar quadrado no foco mobile) */}
       <div className="flex items-center justify-between gap-x-3 gap-y-1.5">
-        <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5">
+        <div className="flex min-w-0 flex-wrap items-center gap-2 text-xs text-[#737373] tabular-nums">
+          <span>{item.index}</span>
           {compactPeriod && (
-            <span className="font-display whitespace-nowrap border-b border-white/40 pb-0.5 text-[18px] font-normal leading-none tracking-[0.01em] lining-nums tabular-nums text-[#FAFAFA] sm:text-[20px]">
-              {compactPeriod}
-            </span>
-          )}
-          {compactPeriod && item.location && (
-            <span
-              aria-hidden="true"
-              className="h-px w-4 shrink-0 bg-white/25"
-            />
+            <>
+              <span aria-hidden="true">·</span>
+              <span className="whitespace-nowrap text-[#A3A3A3]">
+                {compactPeriod}
+              </span>
+            </>
           )}
           {item.location && (
-            <span className="text-[13px] leading-[1.4] text-[#9A9A9A]">
-              {item.location}
-            </span>
+            <>
+              <span aria-hidden="true">·</span>
+              <span>{item.location}</span>
+            </>
           )}
         </div>
 
         {hasExpandableDetails && (
           <span
             aria-hidden={!isFocused || undefined}
-            className={`ml-auto flex shrink-0 items-center gap-1.5 text-[11px] uppercase tracking-[0.14em] text-[#C4C4C4] transition-[opacity,transform] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none lg:hidden ${
+            className={`ml-auto inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-white/14 bg-[#070707] text-[#FAFAFA] transition-[opacity,transform,border-color,background-color] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none lg:hidden ${
               isFocused
                 ? "translate-x-0 opacity-100 duration-500 delay-150"
                 : "pointer-events-none translate-x-2 opacity-0 duration-200 delay-0"
             }`}
           >
-            <span>Fechar</span>
             <Plus
               aria-hidden="true"
-              strokeWidth={1.25}
-              className={`h-3.5 w-3.5 text-[#FAFAFA] transition-transform duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${
+              strokeWidth={1.6}
+              className={`h-4 w-4 transition-transform duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${
                 isFocused ? "rotate-45" : "rotate-0"
               }`}
             />
@@ -111,45 +109,50 @@ export function ExperiencePanel({
         )}
       </div>
 
-      {/* Cargo em Cormorant Garamond + Empresa */}
-      <div className="mt-4 flex items-start justify-between gap-4 sm:mt-5">
-        <div className="min-w-0 flex-1">
-          <h3 className="font-display text-[clamp(1.9rem,6.2vw,2.45rem)] font-normal leading-[1.06] tracking-[-0.02em] text-[#FAFAFA] transition-transform duration-700 ease-[cubic-bezier(0.22,1,0.36,1)] md:text-[clamp(2.2rem,3vw,2.85rem)]">
-            {item.role}
-          </h3>
+      {/* Cargo em Cormorant Garamond + Empresa (referência direta do card de Contato) */}
+      <h3 className="font-display mt-4 text-[clamp(2rem,4.5vw,3.35rem)] font-normal leading-[1.0] tracking-[-0.02em] text-[#FAFAFA]">
+        {item.role}
+      </h3>
 
-          <p className="mt-2 text-[14.5px] font-medium text-[#D4D4D4] md:text-[15.5px]">
-            {item.company}
-          </p>
-        </div>
-
-        {hasExpandableDetails && (
-          <span
-            aria-hidden={isFocused || undefined}
-            className={`mt-1.5 flex h-8 w-8 shrink-0 items-center justify-end transition-[opacity,transform] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${
-              isFocused
-                ? "pointer-events-none scale-75 opacity-0 duration-200 lg:pointer-events-auto lg:scale-100 lg:opacity-100"
-                : "scale-100 opacity-100 duration-350"
-            }`}
-          >
-            <Plus
-              aria-hidden="true"
-              strokeWidth={1.25}
-              className={`h-4 w-4 transition-[transform,color] duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${
-                isExpanded
-                  ? "rotate-45 text-[#FAFAFA]"
-                  : "rotate-0 text-[#A3A3A3] group-hover:text-[#FAFAFA]"
-              }`}
-            />
-          </span>
-        )}
-      </div>
+      <p className="mt-3 text-sm font-medium text-[#D4D4D4] md:text-[15px]">
+        {item.company}
+      </p>
 
       {/* Resumo curto sempre visível */}
       {item.description && (
-        <p className="mt-5 max-w-[54ch] text-[14.5px] leading-[1.72] text-[#C2C2C2] md:text-[15.5px]">
+        <p className="mt-4 max-w-md text-sm leading-[1.68] text-[#A3A3A3] md:text-[15px]">
           {item.description}
         </p>
+      )}
+
+      {/* Ação no mesmo estilo de botões do card de Contato */}
+      {hasExpandableDetails && (
+        <div
+          aria-hidden={isFocused || undefined}
+          className={`mt-7 flex flex-wrap items-center gap-3 transition-[opacity,transform] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${
+            isFocused
+              ? "pointer-events-none hidden lg:flex"
+              : "opacity-100"
+          }`}
+        >
+          <span
+            className={
+              isExpanded
+                ? "inline-flex min-h-[46px] items-center justify-center gap-2 rounded-lg border border-white/16 bg-[#000000] px-5 text-sm font-medium text-[#FAFAFA] transition-colors duration-200 group-hover:border-white/38 group-hover:bg-white/[0.04]"
+                : "btn-ink-solid inline-flex min-h-[46px] items-center justify-center gap-2.5 rounded-lg px-5 text-sm font-medium transition-colors duration-200"
+            }
+          >
+            <span>{isExpanded ? "Fechar detalhes" : "Ver detalhes"}</span>
+            <Plus
+              aria-hidden="true"
+              color={isExpanded ? "#FAFAFA" : "#050505"}
+              strokeWidth={1.7}
+              className={`h-4 w-4 shrink-0 transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${
+                isExpanded ? "rotate-45" : "rotate-0"
+              }`}
+            />
+          </span>
+        </div>
       )}
     </div>
   );
@@ -160,53 +163,14 @@ export function ExperiencePanel({
       data-testid={`experience-panel-${index}`}
       data-expanded={isExpanded ? "true" : "false"}
       data-focused={isFocused ? "true" : "false"}
-      className={`group relative min-w-0 will-change-[transform,opacity] transition-[padding,max-height,transform] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${
+      className={`group relative min-w-0 rounded-[20px] border bg-[#000000] will-change-[transform,opacity] transition-[padding,max-height,border-color,transform] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${
         isFocused
-          ? "max-h-[calc(100svh-104px)] translate-y-0 scale-100 overflow-y-auto overscroll-contain px-4 py-9 duration-700 sm:px-9 sm:py-11"
-          : "translate-y-0 scale-100 px-4 py-8 duration-500 sm:px-9 sm:py-10 md:px-11 md:py-12"
+          ? "max-h-[calc(100svh-104px)] translate-y-0 scale-100 overflow-y-auto overscroll-contain border-white/25 p-7 duration-700 sm:p-10"
+          : isExpanded
+            ? "translate-y-0 scale-100 border-white/22 p-7 duration-500 sm:p-10 md:p-12"
+            : "translate-y-0 scale-100 border-white/[0.11] p-7 duration-500 hover:border-white/25 sm:p-10 md:p-12"
       }`}
     >
-      {/* Fundo #0A0A0A (#0D0D0D no hover/aberto) igual aos cards de Formação com degradê lateral transparente */}
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-0 bg-[linear-gradient(to_right,transparent_0%,#0A0A0A_5%,#0A0A0A_95%,transparent_100%)] sm:bg-[linear-gradient(to_right,transparent_0%,#0A0A0A_12%,#0A0A0A_88%,transparent_100%)]"
-      />
-      <div
-        aria-hidden="true"
-        className={`pointer-events-none absolute inset-0 bg-[linear-gradient(to_right,transparent_0%,#0D0D0D_5%,#0D0D0D_95%,transparent_100%)] transition-opacity ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none sm:bg-[linear-gradient(to_right,transparent_0%,#0D0D0D_12%,#0D0D0D_88%,transparent_100%)] ${
-          isExpanded
-            ? "opacity-100 duration-600"
-            : "opacity-0 duration-450 group-hover:opacity-100"
-        }`}
-      />
-
-      {/* Filetes superior e inferior com camada sobreposta de crossfade suave (zero corte seco) */}
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-x-0 top-0 h-px bg-[linear-gradient(to_right,transparent_0%,rgba(255,255,255,0.18)_6%,rgba(255,255,255,0.18)_94%,transparent_100%)] sm:bg-[linear-gradient(to_right,transparent_0%,rgba(255,255,255,0.18)_12%,rgba(255,255,255,0.18)_88%,transparent_100%)]"
-      />
-      <div
-        aria-hidden="true"
-        className={`pointer-events-none absolute inset-x-0 top-0 h-px bg-[linear-gradient(to_right,transparent_0%,rgba(255,255,255,0.4)_6%,rgba(255,255,255,0.4)_94%,transparent_100%)] transition-opacity ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none sm:bg-[linear-gradient(to_right,transparent_0%,rgba(255,255,255,0.4)_12%,rgba(255,255,255,0.4)_88%,transparent_100%)] ${
-          isFocused
-            ? "opacity-100 duration-700 delay-75"
-            : "opacity-0 duration-400"
-        }`}
-      />
-
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-x-0 bottom-0 h-px bg-[linear-gradient(to_right,transparent_0%,rgba(255,255,255,0.14)_6%,rgba(255,255,255,0.14)_94%,transparent_100%)] sm:bg-[linear-gradient(to_right,transparent_0%,rgba(255,255,255,0.14)_12%,rgba(255,255,255,0.14)_88%,transparent_100%)]"
-      />
-      <div
-        aria-hidden="true"
-        className={`pointer-events-none absolute inset-x-0 bottom-0 h-px bg-[linear-gradient(to_right,transparent_0%,rgba(255,255,255,0.32)_6%,rgba(255,255,255,0.32)_94%,transparent_100%)] transition-opacity ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none sm:bg-[linear-gradient(to_right,transparent_0%,rgba(255,255,255,0.32)_12%,rgba(255,255,255,0.32)_88%,transparent_100%)] ${
-          isFocused
-            ? "opacity-100 duration-700 delay-75"
-            : "opacity-0 duration-400"
-        }`}
-      />
-
       <div className="relative z-10">
         {hasExpandableDetails ? (
           <button
@@ -223,7 +187,7 @@ export function ExperiencePanel({
                   : `Ver detalhes de ${item.role} — ${item.company}`
             }
             onClick={onToggle}
-            className="flex w-full text-left focus-visible:outline-1 focus-visible:outline-offset-4 focus-visible:outline-[#FAFAFA]"
+            className="flex w-full text-left focus-visible:outline focus-visible:outline-1 focus-visible:outline-white focus-visible:outline-offset-4"
           >
             {headerContent}
           </button>
@@ -231,7 +195,7 @@ export function ExperiencePanel({
           <div className="flex w-full">{headerContent}</div>
         )}
 
-        {/* Gaveta expansível com ritmo editorial em cascata (abertura suave, fechamento ágil) */}
+        {/* Gaveta expansível dentro de painel interno #050505 idêntico ao painel direito de Contato */}
         {hasExpandableDetails && (
           <div
             id={detailsId}
@@ -245,7 +209,7 @@ export function ExperiencePanel({
           >
             <div className="overflow-hidden">
               <div
-                className={`mt-6 border-t border-white/[0.1] pt-5 transition-[transform,opacity] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${
+                className={`mt-7 rounded-xl border border-white/[0.11] bg-[#050505] p-5 transition-[transform,opacity] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none sm:p-6 ${
                   isExpanded
                     ? "translate-y-0 opacity-100 duration-600 delay-100"
                     : "translate-y-2 opacity-0 duration-250 delay-0"
@@ -253,14 +217,14 @@ export function ExperiencePanel({
               >
                 {((fullPeriod && fullPeriod !== compactPeriod) || hasLogo) && (
                   <div
-                    className={`mb-4 flex flex-wrap items-center justify-between gap-4 transition-[transform,opacity] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${
+                    className={`mb-4 flex flex-wrap items-center justify-between gap-4 border-b border-white/[0.08] pb-4 transition-[transform,opacity] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${
                       isExpanded
                         ? "translate-y-0 opacity-100 duration-550 delay-150"
                         : "translate-y-1.5 opacity-0 duration-200 delay-0"
                     }`}
                   >
                     {fullPeriod && fullPeriod !== compactPeriod && (
-                      <p className="text-[13px] tabular-nums text-[#9E9E9E]">
+                      <p className="text-xs tabular-nums text-[#A3A3A3]">
                         {fullPeriod}
                       </p>
                     )}
@@ -281,7 +245,7 @@ export function ExperiencePanel({
                 )}
 
                 {highlights.length > 0 && (
-                  <ul className="max-w-[54ch] space-y-2 text-[14px] leading-[1.62] text-[#CCCCCC]">
+                  <ul className="space-y-2.5 text-sm leading-[1.65] text-[#D4D4D4]">
                     {highlights.map((entry, hIdx) => (
                       <li
                         key={hIdx}
@@ -298,7 +262,7 @@ export function ExperiencePanel({
                       >
                         <span
                           aria-hidden="true"
-                          className="shrink-0 text-white/30"
+                          className="shrink-0 text-[#737373]"
                         >
                           —
                         </span>
@@ -317,7 +281,7 @@ export function ExperiencePanel({
                           }
                         : { transitionDelay: "0ms" }
                     }
-                    className={`mt-7 border-t border-white/[0.08] pt-4 transition-[transform,opacity] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none lg:hidden ${
+                    className={`mt-6 pt-1 transition-[transform,opacity] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none lg:hidden ${
                       isFocused
                         ? "translate-y-0 opacity-100 duration-550"
                         : "pointer-events-none translate-y-2 opacity-0 duration-200"
@@ -328,12 +292,12 @@ export function ExperiencePanel({
                       data-testid={`experience-return-${index}`}
                       tabIndex={isFocused ? 0 : -1}
                       onClick={onClose}
-                      className="inline-flex min-h-[40px] items-center gap-2 text-[12px] uppercase tracking-[0.14em] text-[#BDBDBD] transition-colors duration-300 hover:text-[#FAFAFA] focus-visible:outline-1 focus-visible:outline-offset-4 focus-visible:outline-[#FAFAFA]"
+                      className="inline-flex min-h-[46px] items-center justify-center gap-2 rounded-lg border border-white/16 bg-[#000000] px-5 text-sm font-medium text-[#FAFAFA] transition-colors duration-200 hover:border-white/38 hover:bg-white/[0.04] focus-visible:outline focus-visible:outline-1 focus-visible:outline-white focus-visible:outline-offset-2"
                     >
                       <ArrowLeft
                         aria-hidden="true"
-                        strokeWidth={1.35}
-                        className="h-3.5 w-3.5"
+                        strokeWidth={1.6}
+                        className="h-4 w-4 shrink-0"
                       />
                       <span>Voltar para experiências</span>
                     </button>

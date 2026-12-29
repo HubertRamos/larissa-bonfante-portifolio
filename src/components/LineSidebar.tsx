@@ -242,22 +242,22 @@ export function LineSidebar({
                   </span>
                 )}
 
-                {/* Conteúdo deslizante (índice + período/rótulo) */}
+                {/* Conteúdo deslizante (ano no lugar do índice + rótulo) */}
                 <span
                   className="flex min-w-0 flex-1 items-baseline gap-2.5 transition-transform duration-450 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none will-change-transform sm:gap-3"
                   style={{
                     transform: "translate3d(var(--ls-shift, 0px), 0, 0)",
                   }}
                 >
-                  {showIndex && (
+                  {(item.meta || showIndex) && (
                     <span
-                      className={`shrink-0 text-[11px] tabular-nums tracking-[0.14em] transition-colors duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+                      className={`min-w-[74px] shrink-0 whitespace-nowrap text-[12px] leading-none tabular-nums tracking-[0.02em] transition-colors duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] sm:min-w-[82px] sm:text-[13px] ${
                         isActive
                           ? "text-[#FAFAFA]"
                           : "text-[#7F7F7F] group-hover:text-[#D4D4D4]"
                       }`}
                     >
-                      {indexLabel}
+                      {item.meta || indexLabel}
                     </span>
                   )}
 
@@ -270,18 +270,6 @@ export function LineSidebar({
                   >
                     {item.label}
                   </span>
-
-                  {item.meta && (
-                    <span
-                      className={`ml-auto hidden shrink-0 font-display text-[15px] leading-none lining-nums tabular-nums transition-colors duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] sm:inline ${
-                        isActive
-                          ? "text-[#E5E5E5]"
-                          : "text-[#7A7A7A] group-hover:text-[#C8C8C8]"
-                      }`}
-                    >
-                      {item.meta}
-                    </span>
-                  )}
                 </span>
               </button>
             </li>

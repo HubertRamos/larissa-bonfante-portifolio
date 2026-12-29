@@ -151,6 +151,20 @@ export function Hero() {
       <div aria-hidden="true" className="w-full" />
 
       <div className="relative z-10 mx-auto flex w-full max-w-[960px] flex-col items-center justify-center py-6 text-center md:py-10">
+        {hero.kicker && (
+          <AnimatedContent
+            trigger="mount"
+            distance={14}
+            duration={0.65}
+            delay={0.12}
+            className="mb-3 md:mb-4"
+          >
+            <p className="text-[11px] font-normal tracking-[0.24em] text-[#C4C4C4] uppercase [text-shadow:0_2px_18px_rgba(0,0,0,0.85)] md:text-xs">
+              {hero.kicker}
+            </p>
+          </AnimatedContent>
+        )}
+
         <h1 className="w-full" aria-label={hero.title}>
           {isMobile && secondLine ? (
             <div className="mx-auto flex w-full max-w-[340px] flex-col items-center">
@@ -189,12 +203,12 @@ export function Hero() {
 
         <AnimatedContent
           trigger="mount"
-          distance={26}
+          distance={22}
           duration={0.75}
-          delay={0.3}
-          className="mt-2 flex w-full max-w-2xl flex-col items-center gap-6 pt-2 md:mt-10 md:gap-8 md:pt-8"
+          delay={0.32}
+          className="mt-3 flex w-full max-w-2xl flex-col items-center gap-6 pt-2 md:mt-7 md:gap-8 md:pt-4"
         >
-          <p className="max-w-xl text-center text-base leading-[1.65] font-normal text-[#D4D4D4] md:text-lg">
+          <p className="max-w-[44ch] text-balance text-center text-[15px] leading-[1.68] font-normal text-[#DADADA] [text-shadow:0_2px_20px_rgba(0,0,0,0.85)] md:text-[17px]">
             {hero.subtitle}
           </p>
         </AnimatedContent>

@@ -11,7 +11,7 @@ import {
 test("education registry exposes valid example certifications with auto-generated indices", () => {
   assert.equal(educationList.length, 2);
   assert.equal(portfolioData.education.items.length, 2);
-  assert.equal(portfolioData.education.heading, "Formação e Certificações");
+  assert.equal(portfolioData.education.heading, "Minha formação");
   assert.equal(educationList[0].index, "01");
   assert.equal(educationList[1].index, "02");
   for (const item of educationList) {

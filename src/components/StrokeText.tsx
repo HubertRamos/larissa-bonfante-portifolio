@@ -175,8 +175,30 @@ const StrokeText = ({
     measure();
     document.fonts?.ready?.then(measure).catch(() => {});
 
-    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(measure);
-    observer?.observe(root);
+    // Measure once if initially hidden/zero-sized; avoid ResizeObserver loops against the SVG's own aspect-ratio height.
+    const observer =
+      typeof ResizeObserver === 'undefined'
+        ? null
+        : new ResizeObserver((_, obs) => {
+            if (!strokeTextRef.current) return;
+            try {
+              const b = strokeTextRef.current.getBBox();
+              if (b && b.width > 0) {
+                measure();
+                obs.disconnect();
+              }
+            } catch {
+              // Ignore until element is rendered
+            }
+          });
+    try {
+      const initialBox = strokeTextRef.current.getBBox();
+      if (!initialBox || !initialBox.width) {
+        observer?.observe(root);
+      }
+    } catch {
+      observer?.observe(root);
+    }
 
     return () => {
       cancelled = true;

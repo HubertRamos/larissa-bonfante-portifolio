@@ -216,20 +216,21 @@ export const portfolioData: PortfolioContent = {
     { label: "Sobre", href: "#sobre" },
     { label: "Projetos", href: "#projetos" },
     { label: "Experiência", href: "#experiencia" },
+    { label: "Formação", href: "#formacao" },
     { label: "Contato", href: "#contato" },
   ],
   headerActionLabel: "Falar comigo",
   hero: {
-    kicker: "Portfólio selecionado",
+    kicker: "Design de Moda · Direção Criativa",
     title: "Larissa Bonfante",
     subtitle:
-      "Frase curta de apresentação — espaço provisório para definir sua assinatura criativa, área de atuação e ponto de vista.",
+      "Criação de coleções, pesquisa de materiais e narrativa visual com olhar autoral e rigor no detalhe.",
     primaryCta: "Ver projetos",
     primaryCtaHref: "#projetos",
-    secondaryNote: "Edição inicial · Preto e branco",
+    secondaryNote: "Portfólio selecionado · Edição editorial",
   },
   about: {
-    heading: "Sobre",
+    heading: "Um pouco sobre mim",
     statement:
       "Espaço reservado para uma apresentação pessoal direta e autêntica. Em poucas linhas, este texto deve traduzir quem é Larissa Bonfante, sua trajetória e o que orienta seu trabalho.",
     secondaryNote:
@@ -247,7 +248,7 @@ export const portfolioData: PortfolioContent = {
     },
   },
   projects: {
-    heading: "Projetos",
+    heading: "Meus projetos",
     subtitle: "Seleção de coleções e projetos autorais.",
     filterCategories: [
       "Todos",
@@ -261,13 +262,13 @@ export const portfolioData: PortfolioContent = {
     items: projectsList,
   },
   experience: {
-    heading: "Experiência Profissional",
+    heading: "Minha trajetória",
     subtitle:
       "Atuação, responsabilidades e projetos que marcaram cada etapa da trajetória.",
     items: experienceList,
   },
   education: {
-    heading: "Formação e Certificações",
+    heading: "Minha formação",
     subtitle: "Trajetória acadêmica, cursos e certificações selecionados.",
     items: educationList,
   },
